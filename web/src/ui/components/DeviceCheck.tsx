@@ -8,7 +8,7 @@
 
 import { useEffect, useState } from 'preact/hooks';
 import { storagePersisted } from '../../core/archive';
-import { dogdHealth } from '../../core/dogd';
+import { DOGD_HERE, UNPAIRED, dogdHealth } from '../../core/dogd';
 import { deviceCapabilities, deviceInfo, readFunctions, type DeviceCapability, type DeviceFunctions, type Support } from '../../core/device';
 import { Pwa, pwa } from '../../core/pwa';
 import { useRev } from '../lab/useRev';
@@ -31,11 +31,11 @@ export function useDeviceCheck(dogd?: DeviceFunctions['dogd']) {
     if (dogd !== undefined) return;
     dogdHealth().then(
       () => setOwn('running'),
-      () => setOwn('absent'),
+      (e: unknown) => setOwn(e instanceof Error && e.message === UNPAIRED ? 'unpaired' : 'absent'),
     );
   }, []);
   const info = deviceInfo(navigator, Pwa.standalone());
-  const caps = deviceCapabilities(info, readFunctions(dogd ?? own, persisted, pwa.install === 'available'));
+  const caps = deviceCapabilities(info, readFunctions(dogd ?? own, persisted, pwa.install === 'available', DOGD_HERE ? location.host : null));
   return { info, caps, working: caps.filter((c) => c.state === 'YES').length };
 }
 

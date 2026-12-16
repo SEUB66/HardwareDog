@@ -54,8 +54,19 @@ jobs:
         run: |
           want="dogd-v$(sed -n 's/^version = "\(.*\)"/\1/p' dogd/Cargo.toml | head -1)"
           [ "$GITHUB_REF_NAME" = "$want" ] || { echo "tag $GITHUB_REF_NAME, Cargo.toml says $want"; exit 1; }
+      # The interface dogd serves on the network, to a phone (docs/DOGD.md, PHONE).
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: interface
+        working-directory: web
+        run: npm ci && npm run build && npm run build:dogd
       - name: build
         working-directory: dogd
+        env:
+          DOGD_UI: ${{ github.workspace }}/web/dist-dogd
         run: cargo build --release --locked
       - name: package
         run: packaging/deb/build-deb.sh dogd/target/release/dogd ${{ matrix.arch }}
@@ -67,6 +78,7 @@ jobs:
           pid=$!
           for i in $(seq 1 50); do curl -fs http://127.0.0.1:4799/v1/health && break; sleep 0.2; done
           curl -fs http://127.0.0.1:4799/v1/health | grep -q '"status":"ok"'
+          curl -fs http://127.0.0.1:4799/ | grep -q 'name="hwdog-dogd"'
           kill "$pid"
           sudo apt-get remove -y hwdog-dogd
       - name: bare binary

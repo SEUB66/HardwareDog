@@ -20,6 +20,7 @@ getrandom = "0.4"
 simple-dns = "0.13.0"
 roxmltree = "0.21.1"
 socket2 = "0.6"
+qrcode = { version = "0.15.0", default-features = false, features = ["svg"] }
 
 # Bluetooth LE discovery through BlueZ, over the system D-Bus, in pure
 # Rust (no libdbus): the Bluetooth Lab scanner. Linux only; elsewhere the

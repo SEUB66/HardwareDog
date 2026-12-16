@@ -26,6 +26,7 @@
  * No request leaves this site here: the worker file is the site's own.
  */
 
+import { DOGD_HERE } from './dogd';
 import { afterQuiet } from './net';
 
 export type InstallState = 'available' | 'ios' | 'installed' | 'none';
@@ -101,7 +102,8 @@ export class Pwa {
       this.changed();
     });
     const secure = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
-    if (!production || !secure || !('serviceWorker' in navigator)) return;
+    // The copy dogd serves (dogd --listen-lan) has no worker: dogd is there whenever it answers.
+    if (!production || !secure || DOGD_HERE || !('serviceWorker' in navigator)) return;
     // A worker taking over a page that had one is a new version: asked here, or by another tab.
     let controlled = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.addEventListener('controllerchange', () => {

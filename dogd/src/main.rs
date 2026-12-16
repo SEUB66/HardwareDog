@@ -59,7 +59,7 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (cmd, rest) = match args.first().map(String::as_str) {
         Some("serve") | Some("status") | Some("devices") | Some("sessions") | Some("alias")
-        | Some("bind") => (args[0].as_str(), &args[1..]),
+        | Some("bind") | Some("phone") => (args[0].as_str(), &args[1..]),
         Some("--help") | Some("-h") | Some("help") => {
             println!("{USAGE}");
             return;
@@ -82,6 +82,7 @@ fn main() {
             "sessions" => sessions(rest),
             "alias" => alias(rest),
             "bind" => bind(rest).await,
+            "phone" => phone(rest).await,
             _ => unreachable!(),
         }
     });
@@ -114,10 +115,11 @@ async fn serve(mut cfg: Config) -> i32 {
         Ok(l) => l,
         Err(e) => return fail(&format!("cannot listen on {}: {e}", cfg.listen)),
     };
-    let listen = listener
-        .local_addr()
-        .map(|a| a.to_string())
-        .unwrap_or_default();
+    if let Ok(a) = listener.local_addr() {
+        // the port really taken (--listen ...:0): the phone link names it
+        cfg.listen = a;
+    }
+    let listen = cfg.listen.to_string();
     let discovery = Arc::new(discovery::Discovery::default());
     // One link per source: D1, D2... A pack is assembled by the interface,
     // from one stream per Dog; dogd bridges each one unchanged.
@@ -207,6 +209,14 @@ async fn serve(mut cfg: Config) -> i32 {
     row("SESSIONS", store.sessions().len());
     row("STATE", "READY");
     say!();
+    if let Some(t) = &cfg.lan_token {
+        let links: Vec<(String, String)> = api::pair::addresses()
+            .await
+            .into_iter()
+            .map(|(iface, a)| (iface, api::pair::link(a, cfg.listen.port(), t)))
+            .collect();
+        show_phone(&links);
+    }
 
     let state = api::AppState {
         ble: ble::BleScanner::new(),
@@ -239,6 +249,80 @@ async fn serve(mut cfg: Config) -> i32 {
         Ok(()) => 0,
         Err(e) => fail(&e.to_string()),
     }
+}
+
+/// A phone on this network: the links it may open (the interface, the
+/// token after `#`), and the code of the first. Said at start with
+/// --listen-lan, and by `dogd phone`.
+fn show_phone(links: &[(String, String)]) {
+    if !api::ui::built_in() {
+        row(
+            "PHONE",
+            "this dogd was built without its interface (DOGD_UI): a phone has no page to open",
+        );
+        say!();
+        return;
+    }
+    let Some((_, first)) = links.first() else {
+        row(
+            "PHONE",
+            "no private network address on this computer: a phone has nowhere to connect",
+        );
+        say!();
+        return;
+    };
+    for (iface, link) in links {
+        row("PHONE", format!("{link}  ({iface})"));
+    }
+    say!(
+        "{:<15}same Wi-Fi as this computer; scan this code with the phone's camera:",
+        ""
+    );
+    for line in api::pair::qr_lines(first) {
+        say!("{:<15}{line}", "");
+    }
+    say!(
+        "{:<15}the code changes each time dogd starts: scan it again then",
+        ""
+    );
+    say!();
+}
+
+/// `dogd phone`: the link and code of a running dogd, for when its start is
+/// in a log (a service): asked on this machine, never sent anywhere.
+async fn phone(args: &[String]) -> i32 {
+    let port = port_arg(args);
+    let info = match local_get(port, "/v1/pair").await {
+        Ok(v) => v,
+        Err(e) => {
+            say!("HW DOG / DOGD");
+            row("STATE", "NOT RUNNING");
+            row("DETAIL", e);
+            return 1;
+        }
+    };
+    say!("HW DOG / DOGD / PHONE");
+    if info.get("lan").and_then(|v| v.as_bool()) != Some(true) {
+        row(
+            "PHONE",
+            "this dogd listens on this computer only. For a phone, start it on the network:",
+        );
+        row("", "dogd serve --listen-lan --source host");
+        return 1;
+    }
+    let text =
+        |v: &serde_json::Value, k: &str| v.get(k).and_then(|x| x.as_str()).map(str::to_string);
+    let links: Vec<(String, String)> = info
+        .get("phones")
+        .and_then(|p| p.as_array())
+        .map(|list| {
+            list.iter()
+                .filter_map(|p| Some((text(p, "iface")?, text(p, "link")?)))
+                .collect()
+        })
+        .unwrap_or_default();
+    show_phone(&links);
+    0
 }
 
 /// Minimal HTTP/1.1 GET to a local dogd: no HTTP client dependency.

@@ -30,6 +30,8 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      # The interface dogd serves to a phone: what release.yml builds into dogd.
+      - run: npm run build:dogd
       # LVL 50: the cases, replayed by the command line, outside the test suite.
       - run: npm run test:cases
       # LVL 100: the published files are what the sources build, byte for byte.

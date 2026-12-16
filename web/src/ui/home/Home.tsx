@@ -14,7 +14,9 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Screen } from '../../core/commands';
 import { bluetoothApi } from '../../core/ble/webbt';
-import { dogdHealth } from '../../core/dogd';
+import { DOGD_HERE, UNPAIRED, dogdHealth } from '../../core/dogd';
+import { deviceInfo } from '../../core/device';
+import { PhonePair } from '../components/PhonePair';
 import type { Lang } from '../../core/lab/rules';
 import { webSerialSupported } from '../../core/webserial';
 import { BannerCarousel } from '../brand/BannerCarousel';
@@ -23,7 +25,8 @@ import { Icon } from '../components/Icon';
 import { InstallCard } from '../Pwa';
 import { DeviceTable, deviceLine, useDeviceCheck } from '../components/DeviceCheck';
 
-export type DogdState = 'checking' | 'running' | 'absent';
+/** unpaired: the dogd that served this phone answered, but refused it (no code, or an old one). */
+export type DogdState = 'checking' | 'running' | 'absent' | 'unpaired';
 
 interface HomeProps {
   lang: Lang;
@@ -80,11 +83,52 @@ function useDogd(): [DogdState, string | null, () => void] {
         setVersion(h.dogd);
         setState('running');
       },
-      () => setState('absent'),
+      (e: unknown) => setState(e instanceof Error && e.message === UNPAIRED ? 'unpaired' : 'absent'),
     );
   };
   useEffect(ask, []);
   return [state, version, ask];
+}
+
+/** dogd in a few words: where it is, and whether it answers this device. */
+function dogdChip(dogd: DogdState, host: string | null, phone: boolean, lang: Lang): string {
+  const fr = lang === 'fr';
+  switch (dogd) {
+    case 'checking':
+      return fr ? 'vérification…' : 'checking…';
+    case 'running':
+      if (host) return fr ? `sur ${host}` : `on ${host}`;
+      return fr ? 'en marche' : 'running';
+    case 'unpaired':
+      return fr ? 'code à scanner' : 'scan its code';
+    case 'absent':
+      if (host) return fr ? `${host} ne répond pas` : `${host} does not answer`;
+      if (phone) return fr ? 'sur votre ordinateur' : 'on your computer';
+      return fr ? 'absent sur cet ordinateur' : 'not on this computer';
+  }
+}
+
+/** dogd in one sentence, for the network tool: where it runs and what to do. */
+function dogdLine(dogd: DogdState, host: string | null, phone: boolean, version: string | null, lang: Lang): string {
+  const fr = lang === 'fr';
+  const v = version ? ` (v${version})` : '';
+  switch (dogd) {
+    case 'checking':
+      return fr ? 'dogd : vérification…' : 'dogd: checking…';
+    case 'running':
+      if (host) return fr ? `dogd de votre ordinateur (${host}) répond${v}.` : `dogd on your computer (${host}) answers${v}.`;
+      return fr ? `dogd tourne sur cet ordinateur${v}.` : `dogd is running on this computer${v}.`;
+    case 'unpaired':
+      return fr
+        ? `dogd sur ${host ?? 'l’ordinateur'} ne reconnaît pas ce téléphone : sur l’ordinateur, lancez dogd phone et scannez le code.`
+        : `dogd at ${host ?? 'the computer'} does not know this phone: on the computer, run dogd phone and scan the code.`;
+    case 'absent':
+      if (host) return fr ? `dogd sur ${host} ne répond pas : ordinateur en veille, ou dogd arrêté.` : `dogd at ${host} does not answer: the computer sleeps, or dogd stopped.`;
+      if (phone) return fr ? 'dogd tourne sur un ordinateur : ce téléphone l’utilise par le Wi-Fi.' : 'dogd runs on a computer: this phone uses it over the Wi-Fi.';
+      return fr
+        ? 'dogd ne répond pas sur cet ordinateur : lancez « dogd serve --source host » (docs/DOGD.md).'
+        : 'dogd does not answer on this computer: start “dogd serve --source host” (docs/DOGD.md).';
+  }
 }
 
 /** What works on this device, one line open to the full table. */
@@ -155,24 +199,16 @@ export function Home({ lang, reducedMotion, sessions, onConsole, onNetwork, onPr
   const serial = webSerialSupported();
   const bluetooth = bluetoothApi() !== null;
   const fr = lang === 'fr';
+  // A phone or a tablet: dogd is on a computer, reached over the Wi-Fi (or this page came from it).
+  const phone = deviceInfo(navigator).form !== 'computer';
+  const host = DOGD_HERE ? location.hostname : null;
   const demoBtn = (
     <button class="btn demo-btn" onClick={onDemo}>
       {t(TEXT.demo, lang)}
     </button>
   );
   const serialNo = fr ? 'Web Serial absent ici : il faut Chrome ou Edge sur un ordinateur.' : 'No Web Serial here: it needs Chrome or Edge on a computer.';
-  const dogdText =
-    dogd === 'running'
-      ? fr
-        ? `dogd tourne sur cet ordinateur${dogdVersion ? ` (v${dogdVersion})` : ''}.`
-        : `dogd is running on this computer${dogdVersion ? ` (v${dogdVersion})` : ''}.`
-      : dogd === 'absent'
-        ? fr
-          ? 'dogd ne répond pas sur cet ordinateur : lancez « dogd serve --source host » (docs/DOGD.md).'
-          : 'dogd does not answer on this computer: start “dogd serve --source host” (docs/DOGD.md).'
-        : fr
-          ? 'dogd : vérification…'
-          : 'dogd: checking…';
+  const dogdText = dogdLine(dogd, host, phone, dogdVersion, lang);
 
   return (
     <div class="home">
@@ -196,8 +232,8 @@ export function Home({ lang, reducedMotion, sessions, onConsole, onNetwork, onPr
           </li>
           <li class="home-state">
             <span class="home-state-k">DOGD</span>
-            <span class={`home-state-v ${dogd === 'running' ? 'ok' : dogd === 'absent' ? 'warn' : 'unknown'}`}>
-              {dogd === 'running' ? (fr ? 'en marche' : 'running') : dogd === 'absent' ? (fr ? 'absent sur cet ordinateur' : 'not on this computer') : fr ? 'vérification…' : 'checking…'}
+            <span class={`home-state-v ${dogd === 'running' ? 'ok' : dogd === 'absent' || dogd === 'unpaired' ? 'warn' : 'unknown'}`}>
+              {dogdChip(dogd, host, phone, lang)}
             </span>
             {dogd !== 'checking' && (
               <button class="link home-state-act" onClick={askDogd}>
@@ -247,19 +283,29 @@ export function Home({ lang, reducedMotion, sessions, onConsole, onNetwork, onPr
             icon="NET"
             title={fr ? 'RÉSEAU · USB' : 'NETWORK · USB'}
             text={
-              fr
-                ? 'Le réseau de cet ordinateur (lien, DHCP, passerelle, DNS, Internet) et ses périphériques USB, par dogd.'
-                : 'This computer’s network (link, DHCP, gateway, DNS, Internet) and its USB devices, through dogd.'
+              phone || host
+                ? fr
+                  ? 'Le réseau de votre ordinateur (lien, DHCP, passerelle, DNS, Internet) et ses périphériques USB, par son dogd.'
+                  : 'Your computer’s network (link, DHCP, gateway, DNS, Internet) and its USB devices, through its dogd.'
+                : fr
+                  ? 'Le réseau de cet ordinateur (lien, DHCP, passerelle, DNS, Internet) et ses périphériques USB, par dogd.'
+                  : 'This computer’s network (link, DHCP, gateway, DNS, Internet) and its USB devices, through dogd.'
             }
             can={{
-              ok: dogd === 'running' ? true : dogd === 'absent' ? false : null,
+              ok: dogd === 'running' ? true : dogd === 'absent' || dogd === 'unpaired' ? (phone && !host ? null : false) : null,
               text: dogdText,
             }}
           >
             <button class="btn primary" onClick={onNetwork} disabled={dogd !== 'running'}>
-              {fr ? 'SURVEILLER CET ORDINATEUR' : 'WATCH THIS COMPUTER'}
+              {phone || host ? (fr ? 'SURVEILLER L’ORDINATEUR' : 'WATCH THE COMPUTER') : fr ? 'SURVEILLER CET ORDINATEUR' : 'WATCH THIS COMPUTER'}
             </button>
             {dogd === 'absent' && demoBtn}
+            {((phone && !host && dogd === 'absent') || dogd === 'unpaired') && (
+              <details class="tool-how">
+                <summary>{fr ? 'UTILISER LE DOGD DE MON ORDINATEUR' : 'USE MY COMPUTER’S DOGD'}</summary>
+                <PhonePair lang={lang} phone />
+              </details>
+            )}
           </ToolCard>
 
           <ToolCard

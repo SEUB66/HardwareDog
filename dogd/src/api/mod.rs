@@ -21,10 +21,14 @@
 //!   GET  /v1/lan/status              Camera Sniffer's network scan: state, step, progress
 //!   PUT  /v1/lan/scan                {"action":"start","iface":..,"methods":[..]} or {"action":"stop"}
 //!   GET  /v1/lan/observations?since=N  what devices said about themselves, after N
+//!   GET  /v1/pair                    the link and code a phone scans (this machine only)
+//!   GET  /, /assets/...              the interface itself, when built in (ui.rs)
 //!
 //! Trust boundary: this machine. Requests must name a loopback host (no DNS
 //! rebinding), and a browser page must come from an allowed origin: a web
-//! page on the Internet cannot drive a device on this desk.
+//! page on the Internet cannot drive a device on this desk. With
+//! --listen-lan, another machine shows the token for the API; the files of
+//! the interface are not secret and need none.
 
 use std::sync::Arc;
 
@@ -40,6 +44,8 @@ use futures_util::{SinkExt, StreamExt};
 use serde_json::json;
 
 pub mod listen;
+pub mod pair;
+pub mod ui;
 
 use crate::config::Config;
 use crate::device;
@@ -96,6 +102,9 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/lan/observations", get(lan_observations))
         .route("/v1/hdp", get(hdp))
         .route("/v1/hdp/{dog}", get(hdp_of))
+        .route("/v1/pair", get(pair_info))
+        // Anything else is a file of the interface, when it is built in.
+        .fallback(ui::serve)
         .layer(middleware::from_fn_with_state(state.clone(), guard))
         .with_state(state)
 }
@@ -180,6 +189,7 @@ fn refuse(code: StatusCode, why: impl Into<String>) -> Response {
 /// Every answer, refusals included: never sniffed as another type (a page
 /// that embeds a dogd URL cannot have JSON taken for a script or a style),
 /// never kept in a cache (sessions and the network inventory stay off disk).
+/// Only the interface's own files say how long they may be kept (ui.rs).
 async fn guard(state: State<AppState>, req: Request, next: Next) -> Response {
     let mut res = check(state, req, next).await;
     let h = res.headers_mut();
@@ -187,14 +197,31 @@ async fn guard(state: State<AppState>, req: Request, next: Next) -> Response {
         header::X_CONTENT_TYPE_OPTIONS,
         HeaderValue::from_static("nosniff"),
     );
-    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    if !h.contains_key(header::CACHE_CONTROL) {
+        h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    }
     res
+}
+
+/// The API, as opposed to the files of the interface.
+fn is_api(req: &Request) -> bool {
+    let p = req.uri().path();
+    p == "/v1" || p.starts_with("/v1/")
+}
+
+/// The page dogd served itself, as a browser names it: `http://` and the
+/// host the request named (already a loopback name or, on the network, an
+/// address: never a name a rebinding page could hold).
+fn own_origin(origin: &str, host: &str) -> bool {
+    origin.trim_end_matches('/') == format!("http://{host}")
 }
 
 async fn check(State(s): State<AppState>, req: Request, next: Next) -> Response {
     // On the network (--listen-lan), another machine shows the token printed at start:
     // without it, anyone on the LAN could read sessions and drive the device.
-    if s.cfg.lan && !from_this_machine(&req) {
+    // The interface's files are the public ones of hardwaredog.org: a phone loads
+    // them first, then shows the token to the API.
+    if s.cfg.lan && is_api(&req) && !from_this_machine(&req) {
         let ok = match (&s.cfg.lan_token, shown_token(&req)) {
             (Some(want), Some(got)) => same_token(want, &got),
             _ => false,
@@ -229,7 +256,7 @@ async fn check(State(s): State<AppState>, req: Request, next: Next) -> Response 
         (Some(_), Some(_)) => return refuse(StatusCode::FORBIDDEN, "more than one Origin header"),
     };
     if let Some(o) = &origin {
-        if !origin_allowed(o, &s.cfg) {
+        if !origin_allowed(o, &s.cfg) && !own_origin(o, host) {
             return refuse(
                 StatusCode::FORBIDDEN,
                 format!("origin {o} is not allowed (dogd --allow-origin)"),
@@ -277,6 +304,50 @@ async fn check(State(s): State<AppState>, req: Request, next: Next) -> Response 
 
 async fn health() -> Json<serde_json::Value> {
     Json(json!({ "status": "ok", "dogd": VERSION, "hdp": HDP_VERSION }))
+}
+
+/// What a phone needs: the link to open, with the token after `#`, and its
+/// code. Asked on this machine only, by a terminal (`dogd phone`) or by the
+/// page dogd serves: not by another site, even an allowed one (an allowed
+/// site drives this machine's dogd; the token would let it in from others).
+async fn pair_info(
+    State(s): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<std::net::SocketAddr>,
+    headers: axum::http::HeaderMap,
+) -> Response {
+    let host = headers
+        .get(header::HOST)
+        .and_then(|h| h.to_str().ok())
+        .unwrap_or("");
+    let page_ok = match headers.get(header::ORIGIN).and_then(|o| o.to_str().ok()) {
+        None => true,
+        Some(o) => own_origin(o, host),
+    };
+    // A picture or a frame of another site says so; a terminal says nothing.
+    let fetch_ok = headers
+        .get("sec-fetch-site")
+        .and_then(|v| v.to_str().ok())
+        .is_none_or(|v| v == "same-origin" || v == "none");
+    if !peer.ip().to_canonical().is_loopback() || !page_ok || !fetch_ok {
+        return refuse(
+            StatusCode::FORBIDDEN,
+            "the phone code is given on this computer only: dogd phone, or the interface dogd serves",
+        );
+    }
+    let port = s.cfg.listen.port();
+    let Some(token) = &s.cfg.lan_token else {
+        return Json(json!({ "lan": false, "ui": ui::built_in(), "port": port })).into_response();
+    };
+    let phones: Vec<_> = pair::addresses()
+        .await
+        .into_iter()
+        .map(|(iface, address)| {
+            let link = pair::link(address, port, token);
+            json!({ "iface": iface, "address": address, "link": link, "svg": pair::qr_svg(&link) })
+        })
+        .collect();
+    Json(json!({ "lan": true, "ui": ui::built_in(), "port": port, "phones": phones }))
+        .into_response()
 }
 
 async fn link(State(s): State<AppState>) -> Json<serde_json::Value> {
@@ -1108,6 +1179,118 @@ mod http_tests {
         assert!(upgrade(two(), "/v1/hdp/D2").await.contains("101"));
         assert!(upgrade(two(), "/v1/hdp").await.contains("101")); // D1, as before packs
         assert!(upgrade(two(), "/v1/hdp/D3").await.contains("404"));
+    }
+
+    #[tokio::test]
+    async fn a_phone_loads_the_interface_then_shows_the_token_to_the_api() {
+        let lan = || app_with(&["--listen-lan"], Some("0123456789abcdef0123456789abcdef"));
+        let host = [("host", "192.168.1.20:4782")];
+        // the interface's files need no token (this build may have none: then it says so)
+        let (s, h) = call_from(lan(), "192.168.1.31:40000", "GET", "/", &host).await;
+        if ui::built_in() {
+            assert_eq!(s, StatusCode::OK);
+            assert!(h
+                .iter()
+                .any(|(k, v)| k == "content-type" && v.starts_with("text/html")));
+            assert!(h.iter().any(
+                |(k, v)| k == "content-security-policy" && v.contains("frame-ancestors 'none'")
+            ));
+        } else {
+            assert_eq!(s, StatusCode::NOT_FOUND);
+        }
+        // only read: nothing is written through the interface's files
+        let (s, _) = call_from(
+            lan(),
+            "192.168.1.31:40000",
+            "PUT",
+            "/diagnostic.html",
+            &host,
+        )
+        .await;
+        assert_eq!(s, StatusCode::METHOD_NOT_ALLOWED);
+        // the API still wants the token, even from the page dogd served
+        let page = [
+            ("host", "192.168.1.20:4782"),
+            ("origin", "http://192.168.1.20:4782"),
+        ];
+        let (s, _) = call_from(lan(), "192.168.1.31:40000", "GET", "/v1/links", &page).await;
+        assert_eq!(s, StatusCode::UNAUTHORIZED);
+        let with = [
+            ("host", "192.168.1.20:4782"),
+            ("origin", "http://192.168.1.20:4782"),
+            ("authorization", "Bearer 0123456789abcdef0123456789abcdef"),
+        ];
+        let (s, h) = call_from(lan(), "192.168.1.31:40000", "GET", "/v1/links", &with).await;
+        assert_eq!(s, StatusCode::OK);
+        assert!(h
+            .iter()
+            .any(|(k, v)| k == "cache-control" && v == "no-store"));
+        // that page's origin is dogd's own; another address on the same network is not
+        let other = [
+            ("host", "192.168.1.20:4782"),
+            ("origin", "http://192.168.1.99:4782"),
+            ("authorization", "Bearer 0123456789abcdef0123456789abcdef"),
+        ];
+        let (s, _) = call_from(lan(), "192.168.1.31:40000", "GET", "/v1/links", &other).await;
+        assert_eq!(s, StatusCode::FORBIDDEN);
+    }
+
+    #[tokio::test]
+    async fn the_phone_code_is_given_on_this_machine_only() {
+        let lan = || app_with(&["--listen-lan"], Some("0123456789abcdef0123456789abcdef"));
+        let token = "Bearer 0123456789abcdef0123456789abcdef";
+        // a terminal on this machine (dogd phone)
+        let (s, _) = call(lan(), "GET", "/v1/pair", &[("host", "127.0.0.1:4782")]).await;
+        assert_eq!(s, StatusCode::OK);
+        // the page dogd served, on this machine
+        let own = [
+            ("host", "127.0.0.1:4782"),
+            ("origin", "http://127.0.0.1:4782"),
+            ("sec-fetch-site", "same-origin"),
+        ];
+        let (s, _) = call(lan(), "GET", "/v1/pair", &own).await;
+        assert_eq!(s, StatusCode::OK);
+        // an allowed site drives this machine's dogd, but does not get the way in for others
+        let site = [
+            ("host", "127.0.0.1:4782"),
+            ("origin", "https://hardwaredog.org"),
+        ];
+        let (s, _) = call(lan(), "GET", "/v1/pair", &site).await;
+        assert_eq!(s, StatusCode::FORBIDDEN);
+        // a picture of another site sends no Origin, but says it is cross-site
+        let img = [("host", "127.0.0.1:4782"), ("sec-fetch-site", "cross-site")];
+        let (s, _) = call(lan(), "GET", "/v1/pair", &img).await;
+        assert_eq!(s, StatusCode::FORBIDDEN);
+        // another machine, even with the token
+        let (s, _) = call_from(
+            lan(),
+            "192.168.1.31:40000",
+            "GET",
+            "/v1/pair",
+            &[("host", "192.168.1.20:4782"), ("authorization", token)],
+        )
+        .await;
+        assert_eq!(s, StatusCode::FORBIDDEN);
+    }
+
+    #[tokio::test]
+    async fn without_the_network_there_is_no_phone_code() {
+        let req = HttpRequest::builder()
+            .uri("/v1/pair")
+            .header("host", "127.0.0.1:4782")
+            .extension(ConnectInfo(
+                "127.0.0.1:50000".parse::<std::net::SocketAddr>().unwrap(),
+            ))
+            .body(Body::empty())
+            .unwrap();
+        let res = app(&[]).oneshot(req).await.unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(res.into_body(), 1 << 20)
+            .await
+            .unwrap();
+        let v: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(v["lan"], false);
+        assert!(v.get("phones").is_none());
     }
 
     #[tokio::test]

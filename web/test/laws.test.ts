@@ -9,7 +9,10 @@ import { describe, expect, it } from 'vitest';
  * network (ping, DNS, HTTP GET) are HDP commands, not browser requests.
  *
  * One exception, local by construction: src/core/dogd.ts talks to dogd,
- * the daemon on THIS machine, and only at 127.0.0.1.
+ * the daemon on THIS machine, at 127.0.0.1; or, on a page dogd served
+ * itself (a phone, dogd --listen-lan: the page carries dogd's mark), to
+ * that same dogd, the page's own origin. Never to an address built from
+ * anything else.
  */
 
 const sources = import.meta.glob('../src/**/*.{ts,tsx,css}', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
@@ -29,9 +32,11 @@ const FORBIDDEN: [RegExp, string][] = [
 /** Text that only describes what the device does on ITS network. */
 const ALLOWED_URL = /send "GET \/" to http:\/\/\$\{t\}\//;
 
-/** The local daemon: the only file that may open a connection, and only to loopback. */
+/** The local daemon: the only file that may open a connection: to loopback, or to the dogd that served the page. */
 const LOCAL_DAEMON = '../src/core/dogd.ts';
-const LOOPBACK_URL = /^\s*export const DOGD_URL = 'http:\/\/127\.0\.0\.1:4782';$/;
+const LOOPBACK_URL = /^\s*export const DOGD_URL = DOGD_HERE \? location\.origin : 'http:\/\/127\.0\.0\.1:4782';$/;
+/** dogd served the page: only dogd puts its mark in it (dogd/src/api/ui.rs). */
+const DOGD_MARK = /^export const DOGD_HERE: boolean = typeof document !== 'undefined' && document\.querySelector\('meta\[name="hwdog-dogd"\]'\) !== null;$/m;
 
 describe('LAW: the cloud is never required', () => {
   it('scans the whole interface source', () => {
@@ -52,6 +57,7 @@ describe('LAW: the cloud is never required', () => {
     const urls = text.split('\n').filter((l) => /(https?|wss?):\/\//.test(l));
     expect(urls).toHaveLength(1);
     expect(urls[0].trimEnd()).toMatch(LOOPBACK_URL);
+    expect(text).toMatch(DOGD_MARK);
     // every request goes to the base URL, never to an address built elsewhere
     for (const call of text.match(/fetch\([^,)]*/g) ?? []) expect(call).toMatch(/fetch\((url|`\$\{base\}\/v1\/)/);
     const sockets = text.split('\n').filter((l) => l.includes('new WebSocket('));

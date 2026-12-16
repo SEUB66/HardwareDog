@@ -17,6 +17,8 @@ import { Tag } from '../components/Tag';
 import { explain, explainPanel } from '../../core/glossary';
 import { beep } from '../sound';
 import { DeviceTable, deviceLine, useDeviceCheck } from '../components/DeviceCheck';
+import { PhonePair } from '../components/PhonePair';
+import { deviceInfo } from '../../core/device';
 
 interface SetupProps {
   system: System;
@@ -98,6 +100,16 @@ function recordingCell(system: System, recording: SetupProps['recording']) {
 }
 
 /** What works on this device: the browser, the system, each tool here. */
+/** A phone on this computer's dogd: the code to scan, the steps, or this phone's pairing. */
+function PhonePanel() {
+  const form = deviceInfo(navigator).form;
+  return (
+    <Panel title="PHONE" info="A phone uses the dogd of a computer on the same Wi-Fi: dogd serves it this interface (dogd --listen-lan) and shows a code to scan. Nothing goes through the Internet.">
+      <PhonePair lang="en" phone={form !== 'computer'} />
+    </Panel>
+  );
+}
+
 function ThisDevice() {
   const { info, caps, working } = useDeviceCheck();
   return (
@@ -247,6 +259,8 @@ export function Setup({ system, scenario, demoPack, onSwitch, onConsole, onDemoP
         </Panel>
 
         <ThisDevice />
+
+        <PhonePanel />
 
         <Panel title="INTERFACE">
           <Toggle label="STARTUP BEEP" on={s.sound} onChange={(v) => set({ sound: v })} />
