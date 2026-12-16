@@ -576,6 +576,14 @@ No giant pie charts. No arbitrary health percentage like
 `SYSTEM HEALTH: 83%` unless that percentage has a defensible technical
 definition.
 
+**Revision (owner's request: a design level-up).** The answer comes first:
+DIAGNOSIS opens the screen (what the rules found, how sure, and NEXT CHECK
+set apart), then the cards. Each card carries its verdict in its title
+(POWER STABLE, USB CONNECTED, NETWORK UP, SERIAL NO ERRORS) and the way to
+its screen (POWER →), so the titles alone read as the state of the bench; a
+card out of the ordinary has an amber edge (red: link down). LATEST EVENTS
+ends with FULL TRACE →. No score, no percentage: the same words as before.
+
 ---
 
 ## 13 — TRACE
@@ -627,6 +635,12 @@ INFO  PASS  WARN  FAIL
 
 The source column should be visually aligned. Logs must remain readable even
 when color is removed.
+
+**Revision.** The sources are chips with their event count (one turned off
+is dashed and struck through: readable without color). PROBLEMS ONLY keeps
+WARN and FAIL from every source shown, with their count. On a phone each
+event takes two lines: time, source and level, then the message across the
+whole width. Rows are still never painted: the level word carries severity.
 
 ---
 

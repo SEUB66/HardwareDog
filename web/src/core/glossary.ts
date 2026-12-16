@@ -230,6 +230,8 @@ const STATUS: Record<string, string> = {
   MODIFIED: 'Bytes changed after they were sealed. Not evidence.',
   UNVERIFIED: 'No seal covers it: an old recording (hdlog v1), or a file written with none. Content cannot be verified.',
   OK: 'Working as expected.',
+  'NO ERRORS': 'Every byte on the serial line decoded so far: no framing, parity, overrun or break error.',
+  ERRORS: 'The serial line saw framing, parity, overrun or break errors: often a wrong baud rate or a noisy wire.',
   UNAVAILABLE: 'This browser refuses storage: sessions are kept in memory only.',
   'MEMORY ONLY, LOST ON RELOAD': 'This browser refuses storage: recordings disappear when the page reloads. Export them before closing.',
   'RECORDED, LINK LOST': 'A replay whose recording ends with the link to the device lost.',
