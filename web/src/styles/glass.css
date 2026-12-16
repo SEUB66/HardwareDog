@@ -1182,3 +1182,159 @@ body {
     width: 100%;
   }
 }
+
+/* 7. STATUS: the answer first (DIAGNOSIS), then one card per signal, its
+      verdict and the way to its screen in its title. */
+.panel-title .aside {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+button.link.panel-open {
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+  color: var(--cyan);
+  text-decoration: none;
+  white-space: nowrap;
+}
+button.link.panel-open:hover {
+  text-decoration: underline;
+}
+.verdict .diagnoses {
+  gap: 14px;
+}
+.verdict .diagnosis {
+  display: grid;
+  gap: 8px;
+  padding: 4px 0 4px 14px;
+}
+.diagnosis-title {
+  font-family: var(--pixel, var(--cond));
+  font-size: 17px;
+  letter-spacing: 0.04em;
+  color: var(--amber);
+}
+.diagnosis-cause {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text);
+}
+.diagnosis-next {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+  padding: 8px 12px;
+  border: 1px solid #00e5ff40;
+  border-radius: var(--radius-sm);
+  background: #00e5ff0d;
+  line-height: 1.5;
+}
+.diagnosis-next > :first-child {
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  color: var(--cyan);
+  white-space: nowrap;
+}
+:root[data-theme='light'] .diagnosis-next {
+  border-color: #00768a55;
+  background: #00768a0d;
+}
+@media (max-width: 760px) {
+  .diagnosis-next {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .diagnosis-title {
+    font-size: 15px;
+  }
+}
+.verdict {
+  margin-bottom: var(--gap);
+}
+
+/* 8. TRACE: the sources as chips with their count (off: dashed and struck
+      through, readable without color), PROBLEMS ONLY, and on a phone each
+      event on two lines: when, who, how bad; then what, the whole width. */
+.trace-controls {
+  gap: 6px;
+}
+.trace-controls .chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 3px 9px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  cursor: pointer;
+  color: var(--text);
+  letter-spacing: 0.06em;
+  user-select: none;
+}
+.trace-controls .chip:hover {
+  border-color: var(--cyan);
+}
+/* the ring for the keyboard, not after a tap */
+.trace-controls .chip:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+@supports not selector(:has(*)) {
+  .trace-controls .chip:focus-within {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
+}
+.trace-controls .chip-n {
+  font-variant-numeric: tabular-nums;
+  color: var(--cyan);
+}
+.trace-controls .chip.none {
+  color: var(--text-dim);
+}
+.trace-controls .chip.none .chip-n {
+  color: var(--text-dim);
+}
+.trace-controls .chip.off {
+  border-style: dashed;
+  color: var(--text-dim);
+  text-decoration: line-through;
+}
+.trace-controls .chip.off .chip-n {
+  color: var(--text-dim);
+}
+.btn.problems-btn .dim {
+  color: var(--amber);
+}
+.btn.problems-btn.active .dim {
+  color: inherit;
+}
+@media (max-width: 760px) {
+  .trace-controls .chip {
+    padding: 4px 9px;
+  }
+  .trace-log thead {
+    display: none;
+  }
+  .trace-log tr {
+    display: grid;
+    grid-template-columns: auto auto 1fr;
+    column-gap: 10px;
+    padding: 5px 4px;
+    border-bottom: 1px solid var(--border);
+  }
+  .trace-log td {
+    padding: 0;
+  }
+  .trace-log td.msg {
+    grid-column: 1 / -1;
+    width: auto;
+    padding-top: 1px;
+  }
+}
+@media (pointer: coarse) and (max-width: 760px) {
+  /* a key to press means nothing without a keyboard */
+  .key-hint {
+    display: none;
+  }
+}

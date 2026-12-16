@@ -11,6 +11,9 @@ import { explain, explainSource } from '../../core/glossary';
 
 const MAX_ROWS = 800;
 
+/** What went wrong, whatever its source. */
+const isProblem = (e: TraceEvent) => e.severity === 'WARN' || e.severity === 'FAIL';
+
 /**
  * One row, redrawn only when its event or its freshness changes: events are
  * never modified once in the trace, so a frame of new events redraws the
@@ -46,11 +49,19 @@ class Row extends Component<{ e: TraceEvent; fresh: boolean }> {
 export function Trace({ system, only }: { system: System; only?: Source[] | null }) {
   const [hidden, setHidden] = useState<Set<Source>>(() => new Set(only ? SOURCES.filter((s) => !only.includes(s)) : []));
   const [follow, setFollow] = useState(true);
+  /** Only what went wrong: WARN and FAIL, every source. */
+  const [problems, setProblems] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const lastSeen = useRef(0);
 
   const all = system.trace.visible();
-  const events = all.filter((e) => !hidden.has(e.source)).slice(-MAX_ROWS);
+  const counts = new Map<Source, number>();
+  let nProblems = 0;
+  for (const e of all) {
+    counts.set(e.source, (counts.get(e.source) ?? 0) + 1);
+    if (isProblem(e)) nProblems++;
+  }
+  const events = all.filter((e) => !hidden.has(e.source) && (!problems || isProblem(e))).slice(-MAX_ROWS);
   const newest = events.at(-1)?.id ?? 0;
   const freshFrom = lastSeen.current;
 
@@ -59,12 +70,14 @@ export function Trace({ system, only }: { system: System; only?: Source[] | null
     if (follow && box.current) box.current.scrollTop = box.current.scrollHeight;
   });
 
-  const toggle = (s: Source) => {
-    const next = new Set(hidden);
-    if (next.has(s)) next.delete(s);
-    else next.add(s);
-    setHidden(next);
-  };
+  // From the latest state: two quick taps both count.
+  const toggle = (s: Source) =>
+    setHidden((was) => {
+      const next = new Set(was);
+      if (next.has(s)) next.delete(s);
+      else next.add(s);
+      return next;
+    });
 
   const onScroll = () => {
     const el = box.current;
@@ -78,12 +91,12 @@ export function Trace({ system, only }: { system: System; only?: Source[] | null
       </h1>
       <div class="trace-controls" role="group" aria-label="Trace sources">
         {SOURCES.map((s) => (
-          <label class="check" key={s}>
-            <input type="checkbox" checked={!hidden.has(s)} onChange={() => toggle(s)} />
-            <span class="box">[{hidden.has(s) ? ' ' : 'X'}]</span>
+          <label class={`chip src-${s}${hidden.has(s) ? ' off' : ''}${counts.get(s) ? '' : ' none'}`} key={s}>
+            <input class="sr-only" type="checkbox" checked={!hidden.has(s)} onChange={() => toggle(s)} />
             <Hint text={explainSource(s)} focusable={false}>
               {s}
             </Hint>
+            <span class="chip-n">{counts.get(s) ?? 0}</span>
           </label>
         ))}
         <span class="trace-state">
@@ -97,16 +110,23 @@ export function Trace({ system, only }: { system: System; only?: Source[] | null
       </div>
       <div class="actions" style={{ marginTop: 0, marginBottom: 8 }}>
         <button class={`btn ${system.trace.paused ? 'active' : ''}`} onClick={() => system.toggleTrace()}>
-          {system.trace.paused ? 'RESUME' : 'PAUSE'} <span class="dim">SPACE</span>
+          {system.trace.paused ? 'RESUME' : 'PAUSE'} <span class="dim key-hint">SPACE</span>
         </button>
         <button class="btn" onClick={() => system.clearTrace()}>
-          CLEAR <span class="dim">CTRL+L</span>
+          CLEAR <span class="dim key-hint">CTRL+L</span>
+        </button>
+        <button class={`btn problems-btn${problems ? ' active' : ''}`} aria-pressed={problems} onClick={() => setProblems(!problems)} title="Only WARN and FAIL events, from every source shown">
+          PROBLEMS ONLY <span class="dim">{nProblems}</span>
         </button>
       </div>
       {events.length === 0 ? (
-        <Empty title="NO EVENTS RECORDED" hint="Start a trace or connect a device." />
+        problems && all.length > 0 ? (
+          <Empty title="NO WARN OR FAIL" hint="Nothing out of the ordinary in the sources shown. PROBLEMS ONLY again shows every event." />
+        ) : (
+          <Empty title="NO EVENTS RECORDED" hint="Start a trace or connect a device." />
+        )
       ) : (
-        <div class="trace" ref={box} onScroll={onScroll} style={{ maxHeight: 'calc(100vh - 230px)', minHeight: 240 }}>
+        <div class="trace trace-log" ref={box} onScroll={onScroll} style={{ maxHeight: 'calc(100vh - 230px)', minHeight: 240 }}>
           <table>
             <thead>
               <tr>

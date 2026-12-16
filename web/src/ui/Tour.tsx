@@ -39,12 +39,12 @@ export const TOUR: readonly TourStop[] = [
   {
     target: '.work .grid',
     title: 'ONE CARD PER SIGNAL',
-    text: 'Each card is one signal, as measured now. "--" means not measured: never zero, never a guess. Every underlined word explains itself: hover it, or tap it on a phone.',
+    text: 'Each card is one signal, as measured now, its verdict in its title and the way to its screen beside it. "--" means not measured: never zero, never a guess. Every underlined word explains itself: hover it, or tap it on a phone.',
   },
   {
     target: '[aria-labelledby="panel-diagnosis"]',
     title: 'DIAGNOSIS',
-    text: 'Fixed rules, no guessing: each finding says what was observed, how confident it is, the HDP frames that prove it, and what to check next. Nothing found is said as such.',
+    text: 'The answer first. Fixed rules, no guessing: each finding says what was observed, how confident it is, and what to check next; REPORT holds the HDP frames that prove it. Nothing found is said as such.',
   },
   {
     target: '[aria-labelledby="panel-latest-events"]',

@@ -756,7 +756,7 @@ export function App({ archive, lab }: { archive: SessionArchive; lab: Lab }) {
   const body = (() => {
     switch (screen) {
       case 'STATUS':
-        return <Status system={system} />;
+        return <Status system={system} onGo={(s) => navigate(s)} />;
       case 'TRACE':
         return <Trace key={traceOnly?.join() ?? 'all'} system={system} only={traceOnly} />;
       case 'POWER':
