@@ -25,7 +25,7 @@ socket2 = "0.6"
 # Rust (no libdbus): the Bluetooth Lab scanner. Linux only; elsewhere the
 # scanner says it is not supported.
 [target.'cfg(target_os = "linux")'.dependencies]
-zbus = { version = "6", default-features = false, features = ["tokio"] }
+zbus = { version = "6", default-features = false, features = ["tokio", "proxy"] }
 
 # USB location (topology) and interface number from the OS: the Windows
 # location path, the macOS location id. Linux reads sysfs itself
