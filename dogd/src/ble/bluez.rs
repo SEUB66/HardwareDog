@@ -3,11 +3,11 @@
 //! stop discovery when asked. Errors keep BlueZ's own names.
 
 use std::collections::{BTreeMap, HashMap};
+use std::num::NonZeroUsize;
 use std::sync::Arc;
 
 use futures_util::StreamExt;
-use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
-use zbus::{Connection, MatchRule, MessageStream, Proxy};
+use zbus::{Connection, MatchRule, MessageStream, OwnedObjectPath, OwnedVariant, Proxy, Variant};
 
 use super::{hex, BleScanner, Observation, Status};
 
@@ -42,12 +42,12 @@ fn explain(e: &zbus::Error) -> Status {
     Status::new("error", None, e.to_string())
 }
 
-type Objects = HashMap<OwnedObjectPath, HashMap<String, HashMap<String, OwnedValue>>>;
+type Objects = HashMap<OwnedObjectPath, HashMap<String, HashMap<String, OwnedVariant>>>;
 
 async fn objects(conn: &Connection) -> zbus::Result<Objects> {
     let om = zbus::fdo::ObjectManagerProxy::builder(conn)
-        .destination(BLUEZ)?
-        .path("/")?
+        .destination(BLUEZ)
+        .path("/")
         .build()
         .await?;
     let raw = om.get_managed_objects().await?;
@@ -112,7 +112,7 @@ pub async fn probe() -> Status {
                 .and_then(|(_, i)| i.get("org.bluez.Adapter1"))
                 .and_then(|p| p.get("Powered"))
                 .and_then(|v| match unwrap(v) {
-                    Value::Bool(b) => Some(*b),
+                    Variant::Bool(b) => Some(*b),
                     _ => None,
                 });
             let name = label(&path, &addr);
@@ -125,36 +125,36 @@ pub async fn probe() -> Status {
     }
 }
 
-fn unwrap<'a>(v: &'a Value<'a>) -> &'a Value<'a> {
+fn unwrap<'a>(v: &'a Variant<'a>) -> &'a Variant<'a> {
     let mut v = v;
-    while let Value::Value(inner) = v {
+    while let Variant::Variant(inner) = v {
         v = inner;
     }
     v
 }
 
-fn text(v: &Value) -> Option<String> {
+fn text(v: &Variant) -> Option<String> {
     match unwrap(v) {
-        Value::Str(s) => Some(s.to_string()),
+        Variant::Str(s) => Some(s.to_string()),
         _ => None,
     }
 }
 
-fn int16(v: &Value) -> Option<i16> {
+fn int16(v: &Variant) -> Option<i16> {
     match unwrap(v) {
-        Value::I16(n) => Some(*n),
-        Value::I32(n) => i16::try_from(*n).ok(),
+        Variant::I16(n) => Some(*n),
+        Variant::I32(n) => i16::try_from(*n).ok(),
         _ => None,
     }
 }
 
-fn bytes(v: &Value) -> Option<Vec<u8>> {
+fn bytes(v: &Variant) -> Option<Vec<u8>> {
     match unwrap(v) {
-        Value::Array(a) => a
+        Variant::Array(a) => a
             .inner()
             .iter()
             .map(|x| match x {
-                Value::U8(b) => Some(*b),
+                Variant::U8(b) => Some(*b),
                 _ => None,
             })
             .collect(),
@@ -163,14 +163,14 @@ fn bytes(v: &Value) -> Option<Vec<u8>> {
 }
 
 /// a{qv} (ManufacturerData) or a{sv} (ServiceData) -> key -> hex bytes.
-fn payloads(v: &Value) -> Option<BTreeMap<String, String>> {
+fn payloads(v: &Variant) -> Option<BTreeMap<String, String>> {
     match unwrap(v) {
-        Value::Dict(d) => Some(
+        Variant::Dict(d) => Some(
             d.iter()
                 .filter_map(|(k, v)| {
                     let key = match unwrap(k) {
-                        Value::U16(n) => n.to_string(),
-                        Value::Str(s) => s.to_lowercase(),
+                        Variant::U16(n) => n.to_string(),
+                        Variant::Str(s) => s.to_lowercase(),
                         _ => return None,
                     };
                     bytes(v).map(|b| (key, hex(&b)))
@@ -181,9 +181,9 @@ fn payloads(v: &Value) -> Option<BTreeMap<String, String>> {
     }
 }
 
-fn strings(v: &Value) -> Option<Vec<String>> {
+fn strings(v: &Variant) -> Option<Vec<String>> {
     match unwrap(v) {
-        Value::Array(a) => Some(a.inner().iter().filter_map(text).collect()),
+        Variant::Array(a) => Some(a.inner().iter().filter_map(text).collect()),
         _ => None,
     }
 }
@@ -196,7 +196,7 @@ pub(crate) struct Known {
 
 /// Apply a Device1 property map. Returns true when it is an advertisement
 /// report worth a line (RSSI or payload updated, or first sight).
-pub(crate) fn apply(known: &mut Known, props: &HashMap<String, Value>, first: bool) -> bool {
+pub(crate) fn apply(known: &mut Known, props: &HashMap<String, Variant>, first: bool) -> bool {
     let o = &mut known.obs;
     let mut report = first;
     for (k, v) in props {
@@ -229,10 +229,10 @@ pub(crate) fn apply(known: &mut Known, props: &HashMap<String, Value>, first: bo
     report && !o.address.is_empty()
 }
 
-fn borrowed(props: &HashMap<String, OwnedValue>) -> HashMap<String, Value<'_>> {
+fn borrowed(props: &HashMap<String, OwnedVariant>) -> HashMap<String, Variant<'_>> {
     props
         .iter()
-        .map(|(k, v)| (k.clone(), Value::from(v.clone())))
+        .map(|(k, v)| (k.clone(), Variant::from(v.clone())))
         .collect()
 }
 
@@ -279,22 +279,21 @@ pub async fn run(
     let rule = MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
         .interface("org.freedesktop.DBus.Properties")
-        .and_then(|b| b.member("PropertiesChanged"))
-        .and_then(|b| b.path_namespace(path.clone()))
-        .map(|b| b.build());
+        .member("PropertiesChanged")
+        .path_namespace(path.clone())
+        .build();
     let changes = match rule {
-        Ok(r) => MessageStream::for_match_rule(r, &conn, Some(1024)).await,
+        Ok(r) => MessageStream::for_match_rule(r, &conn, NonZeroUsize::new(1024)).await,
         Err(e) => Err(e),
     };
     let om = zbus::fdo::ObjectManagerProxy::builder(&conn)
         .destination(BLUEZ)
-        .and_then(|b| b.path("/"));
+        .path("/")
+        .build()
+        .await;
     let added = match om {
-        Ok(b) => match b.build().await {
-            Ok(om) => match om.receive_interfaces_added().await {
-                Ok(a) => om.receive_interfaces_removed().await.map(|r| (a, r)),
-                Err(e) => Err(e),
-            },
+        Ok(om) => match om.receive_interfaces_added().await {
+            Ok(a) => om.receive_interfaces_removed().await.map(|r| (a, r)),
             Err(e) => Err(e),
         },
         Err(e) => Err(e),
@@ -306,9 +305,9 @@ pub async fn run(
             return;
         }
     };
-    let mut filter: HashMap<&str, Value> = HashMap::new();
-    filter.insert("Transport", Value::from("le"));
-    filter.insert("DuplicateData", Value::from(true));
+    let mut filter: HashMap<&str, Variant> = HashMap::new();
+    filter.insert("Transport", Variant::from("le"));
+    filter.insert("DuplicateData", Variant::from(true));
     // A filter refused is not fatal (old BlueZ): discovery still runs, said in the detail.
     let filtered = proxy
         .call_method("SetDiscoveryFilter", &(filter,))
@@ -360,7 +359,7 @@ pub async fn run(
                 let p = args.object_path().to_string();
                 if !p.starts_with(&prefix) { continue; }
                 if let Some(props) = args.interfaces_and_properties().get("org.bluez.Device1") {
-                    let props: HashMap<String, Value> = props.iter().map(|(k, v)| (k.to_string(), v.try_clone().unwrap_or(Value::Bool(false)))).collect();
+                    let props: HashMap<String, Variant> = props.iter().map(|(k, v)| (k.to_string(), v.try_clone().unwrap_or(Variant::Bool(false)))).collect();
                     let k = known.entry(p).or_insert_with(|| { let mut k = Known::default(); k.obs.adapter = name.clone(); k });
                     if apply(k, &props, true) { scanner.push(k.obs.clone()); }
                 }
@@ -369,7 +368,7 @@ pub async fn run(
                 let Ok(msg) = msg else { continue };
                 let Some(p) = msg.header().path().map(|p| p.to_string()) else { continue };
                 let body = msg.body();
-                let Ok((iface, props, _)) = body.deserialize::<(String, HashMap<String, OwnedValue>, Vec<String>)>() else { continue };
+                let Ok((iface, props, _)) = body.deserialize::<(String, HashMap<String, OwnedVariant>, Vec<String>)>() else { continue };
                 if p == path.as_str() && iface == "org.bluez.Adapter1" {
                     let off = |k: &str| props.get(k).and_then(|v| bool::try_from(v).ok()) == Some(false);
                     if off("Powered") {
@@ -404,23 +403,23 @@ pub async fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use zbus::zvariant::{Array, Dict, Signature};
+    use zbus::{Array, Dict, Signature};
 
     #[test]
     fn device_properties_become_a_report() {
         let mut k = Known::default();
-        let mut props: HashMap<String, Value> = HashMap::new();
-        props.insert("Address".into(), Value::from("C0:FF:EE:00:00:01"));
-        props.insert("AddressType".into(), Value::from("random"));
-        props.insert("Name".into(), Value::from("Sensor"));
-        props.insert("RSSI".into(), Value::I16(-61));
+        let mut props: HashMap<String, Variant> = HashMap::new();
+        props.insert("Address".into(), Variant::from("C0:FF:EE:00:00:01"));
+        props.insert("AddressType".into(), Variant::from("random"));
+        props.insert("Name".into(), Variant::from("Sensor"));
+        props.insert("RSSI".into(), Variant::I16(-61));
         let mut mfr = Dict::new(&Signature::U16, &Signature::Variant);
         mfr.append(
-            Value::U16(0x004c),
-            Value::Value(Box::new(Value::Array(Array::from(vec![0x02u8, 0x15])))),
+            Variant::U16(0x004c),
+            Variant::Variant(Box::new(Variant::Array(Array::from(vec![0x02u8, 0x15])))),
         )
         .unwrap();
-        props.insert("ManufacturerData".into(), Value::Dict(mfr));
+        props.insert("ManufacturerData".into(), Variant::Dict(mfr));
         assert!(apply(&mut k, &props, false));
         assert_eq!(k.obs.address, "C0:FF:EE:00:00:01");
         assert_eq!(k.obs.address_type.as_deref(), Some("random"));
@@ -430,8 +429,8 @@ mod tests {
             Some("0215")
         );
         // A name change alone is not an advertisement report.
-        let mut only_name: HashMap<String, Value> = HashMap::new();
-        only_name.insert("Alias".into(), Value::from("Kitchen"));
+        let mut only_name: HashMap<String, Variant> = HashMap::new();
+        only_name.insert("Alias".into(), Variant::from("Kitchen"));
         assert!(!apply(&mut k, &only_name, false));
     }
 
@@ -441,7 +440,6 @@ mod tests {
             zbus::names::OwnedErrorName::try_from("org.bluez.Error.NotReady").unwrap(),
             Some("Resource Not Ready".into()),
             zbus::message::Message::method_call("/", "x")
-                .unwrap()
                 .build(&())
                 .unwrap(),
         );
