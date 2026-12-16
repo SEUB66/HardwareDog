@@ -1149,6 +1149,12 @@ can be done first: the words, the tools (those that work on this phone
 before the others), then the states, the banners and the TV. A phone uses
 the computer's dogd over the Wi-Fi ([`DOGD.md`](DOGD.md), PHONE).
 
+**Revision (the Labs).** On a phone a Lab shows its tool first, then the TV
+and the session strip (a tablet keeps the TV on top). The Bluetooth scan
+reads one advertiser per block (name and RSSI, presence, id, first and last
+seen, data) instead of a ten-column table scrolled sideways; the Camera
+Sniffer's tools are rows, not a squeezed table.
+
 ---
 
 ## 33 — ACCESSIBILITY
@@ -1210,6 +1216,14 @@ DEVICE's table (works here: YES, PARTLY, NO; why; instead), one button per
 source, what works here first; the screen, faded, under it shows what a
 source will fill (`web/src/core/sources.ts`). The home's tool cards carry
 the same verdict (HERE YES / PARTLY / NO).
+
+**Revision (the Labs).** A Lab with nothing started says how it starts on
+this device, in the same rows: Bluetooth Lab, THIS BROWSER, DOGD, DEMO
+(from its own live check); Flipper Lab, FLIPPER ON USB, DEMO FLIPPER; the
+Camera Sniffer, WHAT WORKS HERE for each of its tools. What works here
+comes first, and the first way that works is the primary button: the demo
+when nothing else does, never a button that can only fail
+(`web/src/core/labways.ts`).
 
 ---
 

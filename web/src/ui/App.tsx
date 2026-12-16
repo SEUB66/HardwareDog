@@ -817,7 +817,7 @@ export function App({ archive, lab }: { archive: SessionArchive; lab: Lab }) {
       case 'FLIPPER':
         return <FlipperLab lab={lab} placement={placement} reducedMotion={reducedMotion} tool={flipperTool} onTool={setFlipperTool} />;
       case 'BLE':
-        return <BluetoothLab lab={lab} tool={bleTool} onTool={setBleTool} />;
+        return <BluetoothLab lab={lab} tool={bleTool} onTool={setBleTool} onSetup={() => navigate('SETUP')} />;
       case 'CAMERA':
         return <CameraSniffer lab={lab} placement={placement} reducedMotion={reducedMotion} tool={cameraTool} onTool={setCameraTool} />;
       case 'HELP':

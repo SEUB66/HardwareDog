@@ -26,8 +26,11 @@ import { loadNumbers } from '../../core/ble/decode';
 import type { Lab } from '../../core/lab/context';
 import { errorInfo } from '../../core/lab/events';
 import { browserLang } from '../../core/lab/rules';
+import { cameraWays } from '../../core/labways';
+import { useDeviceCheck } from '../components/DeviceCheck';
 import { Panel } from '../components/Panel';
 import { Tag } from '../components/Tag';
+import { LabWays } from '../lab/LabWays';
 import { SessionStrip } from '../lab/SessionStrip';
 import { TvDocked, type TvPlacement } from '../lab/TvHost';
 import { useRev } from '../lab/useRev';
@@ -154,7 +157,7 @@ function Overview({ lab, usb, reportSeen, onTool }: { lab: Lab; usb: UsbReading 
   const states = devices.map((d) => classify(d, net.note(d.key)).state);
   const items = insp.rooms.flatMap((r) => r.items);
   const ble = bleClues(lab.ble.model.devices.values());
-  const cameraApi = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
+  const { caps } = useDeviceCheck();
   const iface = net.interfaces.find((i) => i.name === net.iface);
   const toExamine = [
     states.filter((s) => s === 'VIDEO_COMPATIBLE' || s === 'MODEL_IDENTIFIED').length && `${states.filter((s) => s === 'VIDEO_COMPATIBLE' || s === 'MODEL_IDENTIFIED').length} network device(s) with clues compatible with video equipment`,
@@ -189,45 +192,26 @@ function Overview({ lab, usb, reportSeen, onTool }: { lab: Lab; usb: UsbReading 
           SEE THE REPORT
         </button>
       </div>
-      <Panel title="SNIFF THE SNIFFER · 5 POSTERS" info="Anti-sniffer documentation by Seub: 80 hidden-camera products as their sellers sell them, in five sheets. A matching shell does not prove a camera. Arrows, keys or a swipe to change poster; click for full screen, click again to read the small print.">
-        <PosterSlider />
-      </Panel>
-      <Panel title="TOOLS AVAILABLE" info="What this computer and this browser can really do now. Nothing is assumed: a tool that is missing says how to get it.">
-        <div class="camera-scroll">
-          <table class="trace camera-tools">
-          <tbody>
-            <tr>
-              <td>Network discovery</td>
-              <td>{net.available ? <Tag status="PASS" label="DOGD" /> : net.available === false ? <Tag status="UNKNOWN" label="UNSUPPORTED" /> : <Tag status="UNKNOWN" label="NO DOGD" />}</td>
-              <td class="msg">{net.available ? `${net.interfaces.length} network(s) listed${net.source === 'DEMO' ? ' (DEMO)' : ''}` : net.available === false ? net.detail : DOGD_HOWTO}</td>
-            </tr>
-            <tr>
-              <td>Bluetooth</td>
-              <td>{lab.ble.scanning ? <Tag status="LIVE" label="SCANNING" /> : <Tag status="UNKNOWN" label={ble.length ? 'OBSERVED' : 'IDLE'} />}</td>
-              <td class="msg">Bluetooth Lab's scanner (Web Bluetooth, dogd on Linux, or the demo). Signatures: {BLE_SIGNATURES_VERSION}.</td>
-            </tr>
-            <tr>
-              <td>USB</td>
-              <td>{usb ? <Tag status={usb.supported ? 'PASS' : 'UNKNOWN'} label={usb.supported ? 'READ' : 'NOT READ'} /> : <Tag status="UNKNOWN" label="ON DEMAND" />}</td>
-              <td class="msg">Interfaces declared by devices plugged into the computer dogd runs on.</td>
-            </tr>
-            <tr>
-              <td>Camera</td>
-              <td>{cameraApi ? <Tag status="PASS" label="AVAILABLE" /> : <Tag status="UNKNOWN" label="NOT HERE" />}</td>
-              <td class="msg">{cameraApi ? 'Photos for the inspection, kept in this browser. The torch is offered only if the camera says it has one.' : 'This browser offers no camera: notes still work, and photos can be added from files.'}</td>
-            </tr>
-            <tr>
-              <td>Catalog</td>
-              <td>
-                <Tag status="PASS" label="OFFLINE" />
-              </td>
-              <td class="msg">
-                {CATALOG.families.length} object families, version {CATALOG.version}, bundled with the interface.
-              </td>
-            </tr>
-          </tbody>
-        </table>
-          </div>
+      <Panel title="WHAT WORKS HERE" info="What each tool of the inspection can really do on this device now, THIS DEVICE's way: YES, PARTLY or NO, why, and what to use instead. Nothing is assumed.">
+        <LabWays
+          label="Camera Sniffer tools on this device"
+          class="camera-ways"
+          ways={cameraWays(
+            {
+              netAvailable: net.available,
+              netDetail: net.detail,
+              netError: net.error?.code === 'DOGD_ABSENT' ? net.error.message : null,
+              networks: net.interfaces.length,
+              netDemo: net.source === 'DEMO',
+              bleScanning: lab.ble.scanning,
+              bleObserved: ble.length,
+              signatures: BLE_SIGNATURES_VERSION,
+              usb: usb ? { supported: usb.supported, devices: usb.clues.length, error: usb.error } : null,
+              catalog: { families: CATALOG.families.length, version: CATALOG.version },
+            },
+            caps,
+          )}
+        />
       </Panel>
       <Panel title="SELECTED NETWORK" info="The one network a scan may look at: chosen by you, private, never wider than a /16.">
         <p>{iface ? `${iface.name} · ${iface.network}${net.source === 'DEMO' ? ' · DEMO (SIMULATED)' : ''}` : 'No network selected.'}</p>
@@ -251,6 +235,9 @@ function Overview({ lab, usb, reportSeen, onTool }: { lab: Lab; usb: UsbReading 
             </li>
           ))}
         </ul>
+      </Panel>
+      <Panel title="SNIFF THE SNIFFER · 5 POSTERS" info="Anti-sniffer documentation by Seub: 80 hidden-camera products as their sellers sell them, in five sheets. A matching shell does not prove a camera. Arrows, keys or a swipe to change poster; click for full screen, click again to read the small print.">
+        <PosterSlider />
       </Panel>
       <Panel title="COVERAGE LIMITS" info="What these methods cannot see. Repeated in the report.">
         <ul class="camera-list">

@@ -1,4 +1,5 @@
 import type { DeviceCapability, Support } from './device';
+import { byHere } from './labways';
 
 /**
  * WHERE A SCREEN'S DATA COMES FROM
@@ -67,8 +68,6 @@ const GIVES: Record<GuideScreen, Partial<Record<SourceId, string>>> = {
   },
 };
 
-const RANK: Record<Support, number> = { YES: 0, CHECKING: 1, PARTIAL: 1, NO: 2 };
-
 export const isGuideScreen = (s: string): s is GuideScreen => s in GIVES;
 
 /** The sources of one screen, those that work here first. */
@@ -84,5 +83,5 @@ export function sourcesFor(screen: GuideScreen, caps: readonly DeviceCapability[
     if (!from) continue;
     rows.push({ id, source: NAME[id], gives, state: from.state, why: from.detail, ...(from.instead ? { instead: from.instead } : {}) });
   }
-  return rows.sort((a, b) => RANK[a.state] - RANK[b.state]);
+  return byHere(rows);
 }

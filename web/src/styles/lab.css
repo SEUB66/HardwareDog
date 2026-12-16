@@ -110,14 +110,6 @@
   flex-basis: 100%;
   margin: 0;
 }
-.flipper-lab .btn.usb-off {
-  /* unavailable, still readable: no opacity on text */
-  color: var(--text-dim);
-  border-style: dashed;
-  border-style: dashed;
-  white-space: normal;
-  max-width: 100%;
-}
 .flipper-lab .btn.primary {
   background: var(--lab-orange);
   border-color: var(--lab-orange);
@@ -1559,5 +1551,129 @@ button.linkish {
     font-size: 10px;
     letter-spacing: 0.08em;
     color: var(--text-dim);
+  }
+}
+
+/* ---------------------------------------------------------- ways in
+
+   How a Lab starts on this device, THIS DEVICE's way (LabWays.tsx,
+   core/labways.ts): the same rows as WHERE ... COMES FROM, in the Lab's
+   panels. The first way that works here is the primary button. */
+
+.lab-connect .lab-ways {
+  flex-basis: 100%;
+}
+.lab .lab-ways .source-row {
+  border-top-color: var(--lab-line, var(--border));
+}
+.lab-ways-foot {
+  margin: 2px 0 8px;
+  text-align: right;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+}
+.camera-ways .source-row {
+  /* informs, no button: the verdict and the words */
+  grid-template-columns: 64px minmax(0, 1fr);
+  padding-block: 9px;
+}
+
+/* A phone: the tool first, then the TV and the session strip (a tablet
+   keeps the TV on top, beside the room it has). */
+@media (max-width: 760px) {
+  .lab-side,
+  .ble-lab .lab-side {
+    order: 0;
+  }
+  .camera-ways .source-row {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  /* BLE SCAN: the filter on a line of its own, the rest under it */
+  .ble-lab .actions.filters .input:not(.narrow) {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .ble-lab .actions.filters select.input {
+    flex: 1 1 auto;
+  }
+
+  /* one advertiser per block, read top to bottom: name and RSSI, system
+     name and presence, id, first/last and count, data. The source column
+     (one adapter) is left out; the table scrolls no more. */
+  .ble-table thead {
+    display: none;
+  }
+  table.trace.ble-table,
+  .ble-table tbody {
+    display: block;
+    overflow: visible;
+  }
+  .ble-table tr {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'sel adv rssi'
+      'sel sys pres'
+      'sel id id'
+      'sel seen obs'
+      'sel data data';
+    gap: 2px 10px;
+    padding: 8px 4px;
+    border-bottom: 1px solid var(--border);
+  }
+  .ble-table td {
+    padding: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .ble-table td:nth-child(1) {
+    grid-area: sel;
+  }
+  .ble-table td:nth-child(2) {
+    grid-area: adv;
+  }
+  .ble-table td:nth-child(3) {
+    grid-area: sys;
+    color: var(--text-dim);
+  }
+  .ble-table td:nth-child(4) {
+    grid-area: id;
+  }
+  .ble-table td:nth-child(5) {
+    grid-area: rssi;
+    text-align: right;
+  }
+  .ble-table td:nth-child(6) {
+    grid-area: pres;
+    text-align: right;
+  }
+  .ble-table td:nth-child(7) {
+    grid-area: seen;
+    color: var(--text-dim);
+  }
+  .ble-table td:nth-child(8) {
+    grid-area: obs;
+    text-align: right;
+  }
+  .ble-table td:nth-child(8)::after {
+    content: ' obs';
+    color: var(--text-dim);
+  }
+  .ble-table td:nth-child(9) {
+    grid-area: data;
+  }
+  .ble-table td:nth-child(9):empty,
+  .ble-table td:nth-child(10),
+  .ble-table td:nth-child(3):has(> .dim:only-child) {
+    display: none;
+  }
+  /* the empty table: one line, the whole width */
+  .ble-table td[colspan] {
+    grid-area: auto;
+    grid-column: 1 / -1;
+  }
+  .ble-table tr:has(td[colspan]) {
+    display: block;
   }
 }
