@@ -15,7 +15,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Screen } from '../../core/commands';
 import { bluetoothApi } from '../../core/ble/webbt';
 import { DOGD_HERE, UNPAIRED, dogdHealth } from '../../core/dogd';
-import { deviceInfo } from '../../core/device';
+import { deviceInfo, type Support } from '../../core/device';
 import { PhonePair } from '../components/PhonePair';
 import type { Lang } from '../../core/lab/rules';
 import { webSerialSupported } from '../../core/webserial';
@@ -23,7 +23,8 @@ import { BannerCarousel } from '../brand/BannerCarousel';
 import { HOME_SLIDES } from '../brand/slides';
 import { Icon } from '../components/Icon';
 import { InstallCard } from '../Pwa';
-import { DeviceTable, deviceLine, useDeviceCheck } from '../components/DeviceCheck';
+import { DeviceTable, TAG, deviceLine, useDeviceCheck } from '../components/DeviceCheck';
+import { Tag } from '../components/Tag';
 
 /** unpaired: the dogd that served this phone answered, but refused it (no code, or an old one). */
 export type DogdState = 'checking' | 'running' | 'absent' | 'unpaired';
@@ -165,28 +166,32 @@ interface CardProps {
   icon: string;
   title: string;
   text: string;
-  /** What this device can do for it, said plainly. */
-  can: { ok: boolean | null; text: string };
+  /** What this device can do for it, said plainly; wait: still asking (dogd). */
+  can: { ok: boolean | null; text: string; wait?: boolean };
   children: ComponentChildren;
   tone?: 'pink' | 'cyan';
+  lang: Lang;
 }
 
-function ToolCard({ icon, title, text, can, children, tone = 'cyan' }: CardProps) {
+/** The card's verdict, in THIS DEVICE's words: works here, partly (elsewhere), or not. */
+const verdict = (can: CardProps['can']): Support => (can.wait ? 'CHECKING' : can.ok === true ? 'YES' : can.ok === false ? 'NO' : 'PARTIAL');
+
+function ToolCard({ icon, title, text, can, children, tone = 'cyan', lang }: CardProps) {
+  const v = verdict(can);
   return (
-    <article class={`tool-card tone-${tone}`}>
+    <article class={`tool-card tone-${tone}${can.ok === false ? ' not-here' : ''}`}>
       <header class="tool-head">
         <span class="tool-icon" aria-hidden="true">
           <Icon name={icon} size={22} />
         </span>
         <h3 class="tool-title">{title}</h3>
+        <span class="tool-here">
+          <span class="tool-here-k">{lang === 'fr' ? 'ICI' : 'HERE'}</span>
+          <Tag status={TAG[v].status} label={TAG[v].label} />
+        </span>
       </header>
       <p class="tool-text">{text}</p>
-      <p class={`tool-can ${can.ok === true ? 'ok' : can.ok === false ? 'no' : 'unknown'}`}>
-        <span class="tool-can-mark" aria-hidden="true">
-          {can.ok === true ? '●' : can.ok === false ? '○' : '◌'}
-        </span>{' '}
-        {can.text}
-      </p>
+      <p class={`tool-can ${can.ok === true ? 'ok' : can.ok === false ? 'no' : 'unknown'}`}>{can.text}</p>
       <div class="tool-actions">{children}</div>
     </article>
   );
@@ -260,6 +265,7 @@ export function Home({ lang, reducedMotion, sessions, onConsole, onNetwork, onPr
         </h2>
         <div class="tool-grid">
           <ToolCard
+            lang={lang}
             icon="SERIAL"
             tone="pink"
             title="SERIAL CONSOLE"
@@ -280,6 +286,7 @@ export function Home({ lang, reducedMotion, sessions, onConsole, onNetwork, onPr
           </ToolCard>
 
           <ToolCard
+            lang={lang}
             icon="NET"
             title={fr ? 'RÉSEAU · USB' : 'NETWORK · USB'}
             text={
@@ -293,6 +300,7 @@ export function Home({ lang, reducedMotion, sessions, onConsole, onNetwork, onPr
             }
             can={{
               ok: dogd === 'running' ? true : dogd === 'absent' || dogd === 'unpaired' ? (phone && !host ? null : false) : null,
+              wait: dogd === 'checking',
               text: dogdText,
             }}
           >
@@ -309,6 +317,7 @@ export function Home({ lang, reducedMotion, sessions, onConsole, onNetwork, onPr
           </ToolCard>
 
           <ToolCard
+            lang={lang}
             icon="BLE"
             title="BLUETOOTH LAB"
             text={fr ? 'Scanner, inspecter et lire les appareils Bluetooth LE autour de vous.' : 'Scan, inspect and read the Bluetooth LE devices around you.'}
@@ -333,6 +342,7 @@ export function Home({ lang, reducedMotion, sessions, onConsole, onNetwork, onPr
           </ToolCard>
 
           <ToolCard
+            lang={lang}
             icon="FLIPPER"
             title="FLIPPER LAB"
             text={fr ? 'Fichiers, captures et infos d’un Flipper Zero en USB, avec la TV compagnon.' : 'Files, captures and info of a Flipper Zero over USB, with the companion TV.'}
@@ -354,6 +364,7 @@ export function Home({ lang, reducedMotion, sessions, onConsole, onNetwork, onPr
           </ToolCard>
 
           <ToolCard
+            lang={lang}
             icon="CAMERA"
             tone="pink"
             title="CAMERA SNIFFER"
@@ -376,6 +387,7 @@ export function Home({ lang, reducedMotion, sessions, onConsole, onNetwork, onPr
           </ToolCard>
 
           <ToolCard
+            lang={lang}
             icon="RECORDING"
             title={fr ? 'SESSIONS · RELECTURE' : 'SESSIONS · REPLAY'}
             text={fr ? 'Rejouer un enregistrement (.hdlog), en lecture seule, ou une session gardée dans ce navigateur.' : 'Replay a recording (.hdlog), read-only, or a session kept in this browser.'}

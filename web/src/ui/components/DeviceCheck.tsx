@@ -14,7 +14,7 @@ import { Pwa, pwa } from '../../core/pwa';
 import { useRev } from '../lab/useRev';
 import { Tag } from './Tag';
 
-const TAG: Record<Support, { status: 'PASS' | 'WARN' | 'FAIL' | 'UNKNOWN'; label: string }> = {
+export const TAG: Record<Support, { status: 'PASS' | 'WARN' | 'FAIL' | 'UNKNOWN'; label: string }> = {
   YES: { status: 'PASS', label: 'YES' },
   PARTIAL: { status: 'WARN', label: 'PARTLY' },
   NO: { status: 'FAIL', label: 'NO' },

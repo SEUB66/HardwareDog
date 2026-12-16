@@ -523,6 +523,18 @@ SPACE       PAUSE TRACE
 ESC         CLOSE / BACK
 ```
 
+**Revision (owner's request: "I get lost").** The menu reads as a map, in
+groups, every section always in the same place (`web/src/ui/nav.ts`):
+
+```text
+STATUS                         HOME while nothing is connected
+INSTRUMENT  needs a source     TRACE POWER USB SERIAL BUS NET (dimmed until one is on)
+LABS                           BLE CAMERA FLIPPER (they work on their own)
+TOOLS                          PROBE REPORT SETUP
+```
+
+The header shows a session's fields once there is one, not a row of `--`.
+
 ---
 
 ## 12 — STATUS SCREEN
@@ -1115,6 +1127,14 @@ QUICK PROBES
 It should not attempt to squeeze the entire desktop instrument panel into
 390 pixels.
 
+**Revision.** The phone bar follows what is on: with a source, STATUS,
+TRACE, POWER (NET for a source with no power: this computer through dogd),
+PROBE; with none, HOME, CAMERA, BLE, SETUP, the screens that show something
+without one. MORE opens the rest, in the menu's groups. The home puts what
+can be done first: the words, the tools (those that work on this phone
+before the others), then the states, the banners and the TV. A phone uses
+the computer's dogd over the Wi-Fi ([`DOGD.md`](DOGD.md), PHONE).
+
 ---
 
 ## 33 — ACCESSIBILITY
@@ -1169,6 +1189,13 @@ Start a trace or connect a device.
 
 The wording should be technical without pretending something dramatic
 happened.
+
+**Revision.** An instrument screen with nothing connected does not wait for
+samples that cannot come: it says WHERE ITS DATA COMES FROM, in THIS
+DEVICE's table (works here: YES, PARTLY, NO; why; instead), one button per
+source, what works here first; the screen, faded, under it shows what a
+source will fill (`web/src/core/sources.ts`). The home's tool cards carry
+the same verdict (HERE YES / PARTLY / NO).
 
 ---
 

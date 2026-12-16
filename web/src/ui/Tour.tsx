@@ -34,7 +34,7 @@ export const TOUR: readonly TourStop[] = [
   {
     target: '.nav',
     title: 'SECTIONS',
-    text: 'STATUS is the overview. TRACE is every event in order. POWER, USB, SERIAL, BUS (I2C) and NET are one signal each. PROBE runs active tests, REPORT writes what was found, SETUP holds sources and sessions. Keys 1 to 7 jump to them.',
+    text: 'The menu, in groups. STATUS is the overview (HOME while nothing is connected). INSTRUMENT: TRACE is every event in order; POWER, USB, SERIAL, BUS (I2C) and NET are one signal each; they need a source. LABS work on their own. TOOLS: PROBE runs active tests, REPORT writes what was found, SETUP holds sources, sessions and the phone. Keys 1 to 7 jump to them.',
   },
   {
     target: '.work .grid',

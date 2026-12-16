@@ -191,8 +191,22 @@
 .tone-pink .tool-icon {
   color: var(--magenta);
 }
+.tool-here {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-left: auto;
+  flex: none;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  color: var(--text-dim);
+}
+.tool-card.not-here .tool-text {
+  color: var(--text-dim);
+}
 .tool-title {
   margin: 0;
+  min-width: 0;
   font-family: var(--pixel);
   font-weight: 400;
   font-size: 15px;
@@ -639,4 +653,41 @@
 }
 .home-device > summary .home-state-k {
   margin-right: 6px;
+}
+
+/* ------------------------------------------------------------------ the home on a phone */
+/* What can be done comes first: the words, the tools (those that work here
+   before those that do not), the states and THIS DEVICE; the banners and the
+   dog's TV after them. A computer keeps its layout: everything is in view. */
+@media (max-width: 760px) {
+  .home-top {
+    display: contents;
+  }
+  .home-hero {
+    order: 1;
+  }
+  .home-tools {
+    order: 2;
+  }
+  .home-states {
+    order: 3;
+  }
+  .home-device {
+    order: 4;
+  }
+  .home-banners {
+    order: 5;
+  }
+  .home-tv {
+    order: 6;
+  }
+  .install-card {
+    order: 7;
+  }
+  .home-guide {
+    order: 8;
+  }
+  .tool-card.not-here {
+    order: 1;
+  }
 }
