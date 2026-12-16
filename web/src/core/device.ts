@@ -86,11 +86,14 @@ export interface DeviceFunctions {
   persisted: boolean | null;
   installPrompt: boolean;
   documentPip: boolean;
-  dogd: 'running' | 'absent' | 'checking';
+  /** unpaired: the dogd that served this phone answers, but refuses it (no code, or an old one). */
+  dogd: 'running' | 'absent' | 'checking' | 'unpaired';
+  /** The address of the dogd that served this page (a phone, dogd --listen-lan); null: none did. */
+  dogdHere: string | null;
 }
 
 /** The browser's own functions, read here and now. */
-export function readFunctions(dogd: DeviceFunctions['dogd'], persisted: boolean | null, installPrompt: boolean): DeviceFunctions {
+export function readFunctions(dogd: DeviceFunctions['dogd'], persisted: boolean | null, installPrompt: boolean, dogdHere: string | null = null): DeviceFunctions {
   const nav = navigator as Navigator & { serial?: unknown; bluetooth?: { requestLEScan?: unknown } };
   let indexedDb = false;
   try {
@@ -109,8 +112,11 @@ export function readFunctions(dogd: DeviceFunctions['dogd'], persisted: boolean 
     installPrompt,
     documentPip: 'documentPictureInPicture' in globalThis,
     dogd,
+    dogdHere,
   };
 }
+
+const DOGD_TOOL = "NETWORK · THE COMPUTER'S USB · CAMERA SNIFFER NETWORK";
 
 /** For each tool: works here, partly, or not, and what to use instead. */
 export function deviceCapabilities(d: DeviceInfo, f: DeviceFunctions): DeviceCapability[] {
@@ -158,17 +164,45 @@ export function deviceCapabilities(d: DeviceInfo, f: DeviceFunctions): DeviceCap
       : { id: 'camera', tool: 'CAMERA SNIFFER · PHOTOS', state: 'PARTIAL', detail: !d.secure ? insecure : 'no live camera in this browser', instead: 'ADD A PHOTO FILE (the phone\'s own camera app)' },
   );
   out.push(
-    f.dogd === 'running'
-      ? { id: 'dogd', tool: 'NETWORK · THIS COMPUTER\'S USB · CAMERA SNIFFER NETWORK', state: 'YES', detail: 'dogd answers on this computer' }
-      : f.dogd === 'checking'
-        ? { id: 'dogd', tool: 'NETWORK · THIS COMPUTER\'S USB · CAMERA SNIFFER NETWORK', state: 'CHECKING', detail: 'asking dogd on this computer…' }
-        : {
-            id: 'dogd',
-            tool: 'NETWORK · THIS COMPUTER\'S USB · CAMERA SNIFFER NETWORK',
-            state: 'NO',
-            detail: d.form === 'computer' ? 'dogd does not answer on this computer' : 'dogd runs on a computer, not on a phone or a tablet',
-            instead: d.form === 'computer' ? 'start it: dogd serve --source host (packages for Kali, Debian, Ubuntu; docs/INSTALL.md)' : 'open Hardware Dog on the computer that runs dogd',
-          },
+    f.dogdHere
+      ? f.dogd === 'running'
+        ? { id: 'dogd', tool: DOGD_TOOL, state: 'YES', detail: `dogd on your computer (${f.dogdHere}) answers: this page came from it` }
+        : f.dogd === 'checking'
+          ? { id: 'dogd', tool: DOGD_TOOL, state: 'CHECKING', detail: `asking dogd on ${f.dogdHere}…` }
+          : f.dogd === 'unpaired'
+            ? {
+                id: 'dogd',
+                tool: DOGD_TOOL,
+                state: 'NO',
+                detail: `dogd on ${f.dogdHere} answers, but not to this phone: it makes a new code each time it starts`,
+                instead: 'on the computer: dogd phone (or SETUP · PHONE there), and scan the code it shows',
+              }
+            : {
+              id: 'dogd',
+              tool: DOGD_TOOL,
+              state: 'NO',
+              detail: `dogd on ${f.dogdHere} does not answer: the computer sleeps or left the Wi-Fi, or dogd stopped`,
+              instead: 'start it there again (dogd serve --listen-lan ...) and scan its new code',
+            }
+      : f.dogd === 'running'
+        ? { id: 'dogd', tool: DOGD_TOOL, state: 'YES', detail: 'dogd answers on this computer' }
+        : f.dogd === 'checking'
+          ? { id: 'dogd', tool: DOGD_TOOL, state: 'CHECKING', detail: 'asking dogd on this computer…' }
+          : d.form === 'computer'
+            ? {
+                id: 'dogd',
+                tool: DOGD_TOOL,
+                state: 'NO',
+                detail: 'dogd does not answer on this computer',
+                instead: 'start it: dogd serve --source host (packages for Kali, Debian, Ubuntu; docs/INSTALL.md)',
+              }
+            : {
+                id: 'dogd',
+                tool: DOGD_TOOL,
+                state: 'PARTIAL',
+                detail: 'dogd runs on a computer: this phone uses it over the same Wi-Fi',
+                instead: 'on the computer: dogd serve --listen-lan --source host, then scan the code it shows (SETUP · PHONE)',
+              },
   );
   out.push(
     f.serviceWorker && d.secure

@@ -128,6 +128,61 @@ flashes anything. Note: opening a serial port can reset some boards (DTR).
 
 ---
 
+## PHONE: THE SAME DOGD, FROM THE SOFA
+
+A phone cannot reach a dogd at `127.0.0.1` (that is the phone itself), and
+a page from `https://hardwaredog.org` cannot call a plain-HTTP address on
+the network (browsers block mixed content). So dogd serves the interface
+itself, built into the binary, and the phone opens it from dogd:
+
+```sh
+dogd serve --listen-lan --source host      # on the computer
+```
+
+```text
+TOKEN          6f0c...                   (new at every start)
+PHONE          http://192.168.1.20:4782/#pair=6f0c...  (wlan0)
+               same Wi-Fi as this computer; scan this code with the phone's camera:
+               ▄▄▄▄▄▄▄ ▄ ▄▄ ▄▄▄▄▄▄▄
+               ...
+               the code changes each time dogd starts: scan it again then
+```
+
+The phone opens the link: the interface, from dogd, already paired. The
+token travels after `#`, so it is never sent in a request, never in a log;
+the page keeps it in the phone's browser and removes it from the address.
+NETWORK, USB and CAMERA SNIFFER then watch the computer, from the phone.
+
+```text
+dogd phone               the link and code again (dogd running as a service,
+                         or its start scrolled away); asked on this machine
+SETUP → PHONE            the same code, on the computer's own screen, in the
+                         interface dogd serves (http://127.0.0.1:4782)
+```
+
+As a service: `systemctl --user edit dogd`, then
+
+```ini
+[Service]
+ExecStart=
+ExecStart=/usr/bin/dogd serve --source host --listen-lan
+```
+
+and `dogd phone` shows the code. A phone not paired (a new start, a new
+token) says so on the home and in THIS DEVICE: scan the code again.
+
+The interface dogd serves is the hosted one's tool, `diagnostic.html` and
+what it loads (`web/scripts/dogd-ui.mjs`), not the landing pages and not
+the service worker. A dogd built without it (`cargo build` alone) says so
+and works the same otherwise; release builds carry it:
+
+```sh
+(cd web && npm ci && npm run build && npm run build:dogd)
+DOGD_UI=$PWD/web/dist-dogd cargo build --release --manifest-path dogd/Cargo.toml
+```
+
+---
+
 ## NO PROBE: THIS COMPUTER'S NETWORK
 
 ```sh
@@ -287,6 +342,8 @@ GET  /v1/sessions/{id}/hdlog   the file, byte for byte
 PUT  /v1/sessions/{id}/hdlog   store a file the interface wrote
 WS   /v1/hdp                   raw HDP: device bytes out, command lines in (D1)
 WS   /v1/hdp/{dog}             the same for one Dog of a pack: /v1/hdp/D2
+GET  /v1/pair                  the phone links and codes (this machine only)
+GET  /, /assets/...            the interface, when dogd was built with it
 ```
 
 HDP commands (probe, i2c scan, baud...) are **not** repeated as REST
@@ -375,11 +432,16 @@ NO TELEMETRY
   `TOKEN` (128 random bits, new at every start): a request from another
   machine must show it (`Authorization: Bearer <token>`, or `?token=` for a
   WebSocket), or it is refused; this machine needs none. Browser origins
-  are still checked. It is plain HTTP: use it on a network you trust
-  ([`SECURITY.md`](SECURITY.md)).
+  are still checked, plus the page dogd serves itself (`http://ADDRESS:PORT`,
+  the address the request names). The interface's files are served without
+  the token (they are the public interface, nothing of this machine); the
+  API is not. `/v1/pair`, which shows the token, answers this machine only,
+  and never another site's page. It is plain HTTP: use it on a network you
+  trust ([`SECURITY.md`](SECURITY.md)).
 
 ```text
-TESTS   dogd/src/api (host, origin, preflight, rebinding, LAN, token)
+TESTS   dogd/src/api (host, origin, preflight, rebinding, LAN, token,
+        the interface on the network, the phone code)
 ```
 
 ---

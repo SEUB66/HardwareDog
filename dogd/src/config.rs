@@ -112,6 +112,8 @@ USAGE
                               ambiguity, confirms a hint (refused if their
                               chip id, MAC or serial differ)
   dogd sessions [--data DIR]  list stored sessions (works with dogd stopped)
+  dogd phone [--port N]       the link and code a phone scans, from a dogd
+                              started with --listen-lan
 
 OPTIONS (serve)
   --source serial:PATH        a device on a serial port (/dev/ttyACM0, COM4)
@@ -127,7 +129,9 @@ OPTIONS (serve)
                               (default: physical)
   --listen ADDR:PORT          default 127.0.0.1:4782, loopback only
   --listen-lan                listen on the network (0.0.0.0): explicit only;
-                              other machines need the token printed at start
+                              other machines need the token printed at start.
+                              A phone on the same Wi-Fi scans the code shown
+                              and opens the interface dogd serves
   --allow-origin URL          a browser origin allowed to connect (repeatable)
   --no-site-origin            refuse https://hardwaredog.org too (allowed by
                               default: the interface dogd was installed from)

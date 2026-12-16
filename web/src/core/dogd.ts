@@ -12,7 +12,9 @@
  * the one clock are the engine's.
  *
  * Local only: dogd listens on this machine (127.0.0.1). No account, no
- * cloud. docs/LAWS.md.
+ * cloud. docs/LAWS.md. A phone reaches the dogd of a computer on the same
+ * network when dogd serves it this interface (dogd --listen-lan): the page
+ * then talks to the address it came from, with the token of its link.
  */
 
 import type { HostCommand } from './protocol';
@@ -21,8 +23,90 @@ import type { Origin } from './session';
 import type { Transport, TransportSink } from './transport';
 import { PackTransport, createLineDecoder } from './transport';
 
-/** The only place dogd is: this machine. */
-export const DOGD_URL = 'http://127.0.0.1:4782';
+/**
+ * This page was served by dogd itself (a phone, dogd --listen-lan): dogd
+ * names itself in it (<meta name="hwdog-dogd">, dogd/src/api/ui.rs).
+ */
+export const DOGD_HERE: boolean = typeof document !== 'undefined' && document.querySelector('meta[name="hwdog-dogd"]') !== null;
+
+/** Where dogd is: this machine, or the computer that served this page. */
+export const DOGD_URL = DOGD_HERE ? location.origin : 'http://127.0.0.1:4782';
+
+/** The pairing of this page with the dogd that served it, kept for that address only. */
+export const PAIR_KEY = 'hwdog.dogd.pair';
+
+/**
+ * The token a phone shows dogd. It came in the link the phone opened,
+ * after '#': a browser never sends that part, so it is in no request and no
+ * log. It is kept in this page's storage (an address's own) and taken off
+ * the address bar, so a screenshot or a shared address does not carry it.
+ */
+export function takePairing(
+  loc: Pick<Location, 'hash' | 'pathname' | 'search'>,
+  store: Pick<Storage, 'getItem' | 'setItem'> | null,
+  replace: (url: string) => void,
+): string | null {
+  const m = /(?:^#|&)pair=([0-9a-f]{16,128})(?:&|$)/i.exec(loc.hash);
+  if (m) {
+    try {
+      store?.setItem(PAIR_KEY, m[1]!);
+    } catch {
+      // storage refused (private window): the pairing lasts as long as the tab
+    }
+    replace(loc.pathname + loc.search);
+    return m[1]!;
+  }
+  try {
+    return store?.getItem(PAIR_KEY) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+let token: string | null = null;
+if (DOGD_HERE) {
+  let store: Storage | null = null;
+  try {
+    store = localStorage;
+  } catch {
+    store = null;
+  }
+  token = takePairing(location, store, (url) => history.replaceState(history.state, '', url));
+}
+
+/** This page is paired with the dogd that served it (a phone with its token). */
+export const dogdPaired = (): boolean => token !== null;
+
+/** Forget the pairing: the next request is refused until a code is scanned again. */
+export function forgetPairing(): void {
+  token = null;
+  try {
+    localStorage.removeItem(PAIR_KEY);
+  } catch {
+    // nothing kept
+  }
+}
+
+/** This page's address is this machine (127.0.0.1, localhost, [::1]). */
+export const onThisMachine = (host: string): boolean => /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(host);
+
+/** A request to dogd, with the token when this page has one (a phone). */
+function call(url: string, init: RequestInit = {}): Promise<Response> {
+  if (!token) return fetch(url, init);
+  const headers = new Headers(init.headers);
+  headers.set('authorization', `Bearer ${token}`);
+  return fetch(url, { ...init, headers });
+}
+
+/** dogd refused this phone: its token changes each time it starts. */
+export const UNPAIRED =
+  'dogd did not accept this phone: it makes a new code each time it starts. On the computer, run dogd phone and scan the code it shows';
+
+/** What a refusal says, in words that name the way out. */
+async function refusal(what: string, res: Response): Promise<Error> {
+  if (res.status === 401) return new Error(UNPAIRED);
+  return new Error(`${what}: ${res.status} ${await res.text()}`);
+}
 
 /** The device id of dogd --source host: this computer, for the network. */
 export const HOST_DEVICE = 'HOST';
@@ -42,15 +126,21 @@ export interface DogdLink {
 /** dogd answers on this machine in milliseconds: past this, it is hung, and that is said. */
 const DOGD_ANSWER_MS = 4000;
 
+/** dogd does not answer: where to look depends on where it runs. */
+const unreachable = (host: string) =>
+  DOGD_HERE
+    ? `dogd at ${host} does not answer: the computer is asleep or off the Wi-Fi, or dogd stopped. Start it again there (dogd serve --listen-lan ...) and scan its new code`
+    : `no dogd at ${host}. Start it on this computer: dogd serve --source host (its network), or --source serial:PORT (a probe). docs/DOGD.md`;
+
 async function getJson<T>(url: string): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(DOGD_ANSWER_MS) });
+    res = await call(url, { cache: 'no-store', signal: AbortSignal.timeout(DOGD_ANSWER_MS) });
   } catch (e) {
     if (e instanceof DOMException && e.name === 'TimeoutError') throw new Error(`dogd at ${new URL(url).host} did not answer within ${DOGD_ANSWER_MS / 1000} s: it is starting, or hung. Restart it: docs/DOGD.md`);
-    throw new Error(`no dogd at ${new URL(url).host}. Start it on this computer: dogd serve --source host (its network), or --source serial:PORT (a probe). docs/DOGD.md`);
+    throw new Error(unreachable(new URL(url).host));
   }
-  if (!res.ok) throw new Error(`dogd: ${res.status} ${await res.text()}`);
+  if (!res.ok) throw await refusal('dogd', res);
   return (await res.json()) as T;
 }
 
@@ -74,6 +164,24 @@ export function checkLink(v: unknown): DogdLink {
 }
 
 export const dogdLink = async (base = DOGD_URL): Promise<DogdLink> => checkLink(await getJson<unknown>(`${base}/v1/link`));
+
+/** What a phone needs, as dogd gives it on its own computer (GET /v1/pair). */
+export interface DogdPair {
+  /** Open to the network (dogd --listen-lan). */
+  lan: boolean;
+  /** This dogd serves the interface (built with it). */
+  ui: boolean;
+  port: number;
+  /** One per address of the computer a phone may reach: the link (token after '#') and its code. */
+  phones?: { iface: string; address: string; link: string; svg: string | null }[];
+}
+
+/**
+ * The phone link and code. dogd gives them to a terminal or to the page it
+ * served on its own computer only: from another site, even an allowed one,
+ * it refuses (the code lets another machine in).
+ */
+export const dogdPair = (base = DOGD_URL): Promise<DogdPair> => getJson<DogdPair>(`${base}/v1/pair`);
 
 /** Is dogd running on this computer? Its version when it answers (nothing is started by asking). */
 export const dogdHealth = (base = DOGD_URL): Promise<{ dogd: string; hdp: number; status: string }> => getJson(`${base}/v1/health`);
@@ -123,12 +231,12 @@ export function dogdClosed(code: number, reason: string): string {
 
 /** Hand a finished .hdlog to dogd's local store. The file is the evidence; dogd indexes it. */
 export async function dogdStore(recording: string, hdlog: string, base = DOGD_URL): Promise<void> {
-  const res = await fetch(`${base}/v1/sessions/${encodeURIComponent(recording)}/hdlog`, {
+  const res = await call(`${base}/v1/sessions/${encodeURIComponent(recording)}/hdlog`, {
     method: 'PUT',
     headers: { 'content-type': 'application/x-ndjson' },
     body: hdlog,
   });
-  if (!res.ok) throw new Error(`dogd store: ${res.status} ${await res.text()}`);
+  if (!res.ok) throw await refusal('dogd store', res);
 }
 
 export class DogdTransport implements Transport {
@@ -180,7 +288,9 @@ export class DogdTransport implements Transport {
     if (link.origin !== this.origin) throw new Error(`dogd source changed to ${link.origin} since the session started`);
 
     const path = this.dog === undefined ? '/v1/hdp' : `/v1/hdp/${encodeURIComponent(this.dog)}`;
-    const socket = new WebSocket(`${this.base.replace(/^http/, 'ws')}${path}`);
+    // A browser sets no header on a WebSocket: a phone shows its token in the query.
+    const query = token ? `?token=${encodeURIComponent(token)}` : '';
+    const socket = new WebSocket(`${this.base.replace(/^http/, 'ws')}${path}${query}`);
     socket.binaryType = 'arraybuffer';
     this.socket = socket;
     const decoder = new TextDecoder();
@@ -232,8 +342,8 @@ export interface HostUsbDevice {
 
 /** The USB devices of dogd's computer. supported false: not read on that system. */
 export async function dogdUsb(base = DOGD_URL): Promise<{ supported: boolean; devices: HostUsbDevice[] }> {
-  const res = await fetch(`${base}/v1/usb`);
-  if (!res.ok) throw new Error(`dogd usb: ${res.status}`);
+  const res = await call(`${base}/v1/usb`);
+  if (!res.ok) throw await refusal('dogd usb', res);
   return (await res.json()) as { supported: boolean; devices: HostUsbDevice[] };
 }
 
@@ -272,11 +382,11 @@ export const dogdBleStatus = (base = DOGD_URL): Promise<DogdBleStatus> => getJso
 export async function dogdBleScan(on: boolean, base = DOGD_URL): Promise<DogdBleStatus> {
   let res: Response;
   try {
-    res = await fetch(`${base}/v1/ble/scan`, { method: 'PUT', headers: { 'content-type': 'text/plain' }, body: on ? 'start' : 'stop' });
+    res = await call(`${base}/v1/ble/scan`, { method: 'PUT', headers: { 'content-type': 'text/plain' }, body: on ? 'start' : 'stop' });
   } catch {
-    throw new Error('no dogd on this computer: dogd serve (Linux, BlueZ). docs/DOGD.md');
+    throw new Error(DOGD_HERE ? unreachable(new URL(base).host) : 'no dogd on this computer: dogd serve (Linux, BlueZ). docs/DOGD.md');
   }
-  if (!res.ok) throw new Error(`dogd ble: ${res.status} ${await res.text()}`);
+  if (!res.ok) throw await refusal('dogd ble', res);
   return (await res.json()) as DogdBleStatus;
 }
 
@@ -341,11 +451,11 @@ export const dogdLanStatus = (base = DOGD_URL): Promise<DogdLanStatus> => getJso
 export async function dogdLanScan(req: { action: 'start'; iface: string; methods: string[] } | { action: 'stop' }, base = DOGD_URL): Promise<DogdLanStatus> {
   let res: Response;
   try {
-    res = await fetch(`${base}/v1/lan/scan`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(req) });
+    res = await call(`${base}/v1/lan/scan`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(req) });
   } catch {
-    throw new Error('no dogd on this computer: dogd serve (Linux). docs/DOGD.md');
+    throw new Error(DOGD_HERE ? unreachable(new URL(base).host) : 'no dogd on this computer: dogd serve (Linux). docs/DOGD.md');
   }
-  if (!res.ok) throw new Error(await res.text());
+  if (!res.ok) throw res.status === 401 ? new Error(UNPAIRED) : new Error(await res.text());
   return (await res.json()) as DogdLanStatus;
 }
 

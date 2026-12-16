@@ -67,6 +67,14 @@ DOGD: NETWORK    with --listen-lan, a request from another machine must show
                  Authorization: Bearer, or ?token= for a WebSocket),
                  compared in constant time; this machine needs none
                  (dogd/src/api: tests on host, origin, rebinding, LAN, token)
+DOGD: PHONE      with --listen-lan, dogd serves the interface built into it
+                 (static files, no token needed: nothing of this machine);
+                 the API still needs the token. The phone gets the token in
+                 a link's #fragment (never sent in a request) from a code
+                 shown on this machine: /v1/pair answers loopback peers
+                 only, and no other site's page (Origin, Sec-Fetch-Site).
+                 The page dogd serves is allowed as an origin only as the
+                 address the request names (http://ADDRESS:PORT)
 DOGD: HOST       --source host reads the network state without sending
                  anything; pings, lookups and connections run only when the
                  interface asks (net.watch, probe), to host names only
@@ -142,7 +150,9 @@ SIGNATURES       a seal proves the bytes did not change since they were
                  with the hardware (PROTOCOL.md, integrity)
 LAN IN CLEAR     --listen-lan is plain HTTP: someone who can read the
                  network traffic can read the token and the sessions. Use it
-                 on a network you trust, or through an SSH tunnel
+                 on a network you trust, or through an SSH tunnel. A phone
+                 keeps the token in its browser until dogd restarts (a new
+                 token) or FORGET THIS COMPUTER
 FIRMWARE         no secure boot, no flash encryption: someone with the board
                  in hand can read it or flash another image. A Hardware Dog
                  holds no secret but its Wi-Fi password, if one is set

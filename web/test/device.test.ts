@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { deviceCapabilities, deviceInfo, type DeviceFunctions } from '../src/core/device';
 
 const nav = (userAgent: string, extra: Partial<Navigator & { userAgentData: unknown }> = {}) => ({ userAgent, maxTouchPoints: 0, ...extra }) as unknown as Navigator;
-const all: DeviceFunctions = { serial: true, bluetooth: true, bluetoothScan: false, camera: true, serviceWorker: true, indexedDb: true, persisted: false, installPrompt: false, documentPip: true, dogd: 'absent' };
-const none: DeviceFunctions = { serial: false, bluetooth: false, bluetoothScan: false, camera: true, serviceWorker: true, indexedDb: true, persisted: null, installPrompt: false, documentPip: false, dogd: 'absent' };
+const all: DeviceFunctions = { serial: true, bluetooth: true, bluetoothScan: false, camera: true, serviceWorker: true, indexedDb: true, persisted: false, installPrompt: false, documentPip: true, dogd: 'absent', dogdHere: null };
+const none: DeviceFunctions = { serial: false, bluetooth: false, bluetoothScan: false, camera: true, serviceWorker: true, indexedDb: true, persisted: null, installPrompt: false, documentPip: false, dogd: 'absent', dogdHere: null };
 
 describe('what works on this device (core/device.ts)', () => {
   it('names the browser, the system and the kind of device', () => {
@@ -37,7 +37,9 @@ describe('what works on this device (core/device.ts)', () => {
     expect(c['serial']!.detail).toMatch(/iPhone or iPad/);
     expect(c['serial']!.instead).toMatch(/computer/);
     expect(c['bluetooth']!.state).toBe('NO');
-    expect(c['dogd']!.detail).toMatch(/not on a phone/);
+    // dogd is on a computer: the phone uses it over the Wi-Fi, and is told how
+    expect(c['dogd']!.state).toBe('PARTIAL');
+    expect(c['dogd']!.instead).toMatch(/--listen-lan/);
     expect(c['install']!.detail).toMatch(/Add to Home Screen/);
     expect(c['window']!.instead).toMatch(/FLOAT/);
     expect(c['demo']!.state).toBe('YES');
@@ -49,5 +51,23 @@ describe('what works on this device (core/device.ts)', () => {
     expect(c['serial']!.state).toBe('NO');
     expect(c['serial']!.detail).toMatch(/not https/);
     expect(c['offline']!.state).toBe('NO');
+  });
+
+  it('a phone on the page a computer\'s dogd served: dogd works, the devices of the phone do not', () => {
+    const android = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36';
+    // http://192.168.1.20:4782: not a secure page
+    const d = deviceInfo(nav(android), false, false);
+    const up = Object.fromEntries(deviceCapabilities(d, { ...none, dogd: 'running', dogdHere: '192.168.1.20:4782' }).map((x) => [x.id, x]));
+    expect(up['dogd']!.state).toBe('YES');
+    expect(up['dogd']!.detail).toMatch(/192\.168\.1\.20:4782/);
+    expect(up['serial']!.state).toBe('NO');
+    const down = Object.fromEntries(deviceCapabilities(d, { ...none, dogd: 'absent', dogdHere: '192.168.1.20:4782' }).map((x) => [x.id, x]));
+    expect(down['dogd']!.state).toBe('NO');
+    expect(down['dogd']!.instead).toMatch(/scan its new code/);
+    // dogd answers but refuses this phone: a new start, a new code
+    const old = Object.fromEntries(deviceCapabilities(d, { ...none, dogd: 'unpaired', dogdHere: '192.168.1.20:4782' }).map((x) => [x.id, x]));
+    expect(old['dogd']!.state).toBe('NO');
+    expect(old['dogd']!.detail).toMatch(/answers, but not to this phone/);
+    expect(old['dogd']!.instead).toMatch(/dogd phone/);
   });
 });

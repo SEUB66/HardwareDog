@@ -133,7 +133,10 @@ ENFORCED BY   web/test/laws.test.ts                the interface source
                                                     beacon, EventSource)
                                                     and loads nothing
                                                     remote; only dogd.ts
-                                                    talks, to 127.0.0.1
+                                                    talks, to 127.0.0.1,
+                                                    or to the dogd that
+                                                    served the page (a
+                                                    phone, --listen-lan)
               dogd/src/config.rs, dogd/src/api     loopback by default,
                                                     host + origin guard
 ```

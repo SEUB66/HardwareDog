@@ -138,6 +138,10 @@ DEVICES                      Web Serial (console, probe, Flipper): Chrome, Edge,
                              none of it on iPhone or iPad (every browser there
                              runs Safari's engine); dogd on a computer for the
                              network and this computer's USB
+PHONE AND DOGD               any phone on the same Wi-Fi: dogd --listen-lan
+                             serves the interface and shows a code to scan
+                             (docs/DOGD.md, PHONE); the page then talks to that
+                             dogd, with its token
 ```
 
 THIS DEVICE (on the home, folded, and in SETUP) says which browser, system

@@ -39,6 +39,11 @@ use serde::{Deserialize, Serialize};
 
 pub use parse::{Iface, Oui};
 
+/// This computer's IPv4 addresses as the system lists them (Linux), or None.
+pub async fn host_interfaces() -> Option<Vec<Iface>> {
+    scan::interfaces().await
+}
+
 /// Records kept for the interface to read.
 pub const RING: usize = 8192;
 /// Records returned by one read.
