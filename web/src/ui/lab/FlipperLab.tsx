@@ -19,11 +19,14 @@ import { GPIO_PINS, type FlipperFile, type GpioPin } from '../../core/flipper/rp
 import { describeDevice } from '../../core/flipper/service';
 import type { Lab } from '../../core/lab/context';
 import { errorInfo } from '../../core/lab/events';
+import { flipperWays } from '../../core/labways';
+import { useDeviceCheck } from '../components/DeviceCheck';
 import { Panel } from '../components/Panel';
 import { Tag } from '../components/Tag';
 import { FilePreview } from './FilePreview';
 import { LabLog } from './LabLog';
 import { LabSessionsPanel } from './LabSessionsPanel';
+import { LabWays } from './LabWays';
 import { download } from './download';
 import { SessionStrip } from './SessionStrip';
 import { TvDocked, type TvPlacement } from './TvHost';
@@ -596,7 +599,7 @@ export function FlipperLab({ lab, placement, reducedMotion, tool, onTool }: { la
   useEffect(() => setPreview(null), [device]);
   const linkTag =
     v.link === 'CONNECTED' ? <Tag status="PASS" label="CONNECTED" /> : v.link === 'CONNECTING' ? <Tag status="UNKNOWN" label="CONNECTING" /> : v.link === 'DISCONNECTED' && v.reason === 'lost' ? <Tag status="FAIL" label="LINK LOST" /> : <Tag status="UNKNOWN" label={v.link === 'UNKNOWN' ? 'NOT CONNECTED' : v.link} />;
-  const serial = typeof navigator !== 'undefined' && 'serial' in navigator;
+  const { caps } = useDeviceCheck();
   return (
     <div class="lab flipper-lab">
       <header class="lab-banner">
@@ -614,42 +617,29 @@ export function FlipperLab({ lab, placement, reducedMotion, tool, onTool }: { la
           {v.origin === 'SIMULATED' && <Tag status="WARN" label="DEMO" />}
           {v.busy && <span class="dim">· {v.busy}</span>}
         </div>
-        <div class="actions">
-          {v.link !== 'CONNECTED' ? (
-            serial ? (
-              <>
-                <button class="btn primary" disabled={busy || v.link === 'CONNECTING'} title="Pick the Flipper in the browser port chooser (USB)" onClick={() => void run(() => lab.flipper.connect('serial'))}>
-                  CONNECT FLIPPER (USB)
-                </button>
-                <button class="btn" disabled={busy || v.link === 'CONNECTING'} title="A simulated Flipper: everything it shows is labeled DEMO" onClick={() => void run(() => lab.flipper.connect('demo'))}>
-                  DEMO FLIPPER
-                </button>
-              </>
-            ) : (
-              // No Web Serial here (a phone, Safari, Firefox): the demo is the way in, USB says where it works.
-              <>
-                <button class="btn primary" disabled={busy || v.link === 'CONNECTING'} title="A simulated Flipper: everything it shows is labeled DEMO" onClick={() => void run(() => lab.flipper.connect('demo'))}>
-                  DEMO FLIPPER
-                </button>
-                <button class="btn usb-off" disabled title="Web Serial is not available in this browser: Chrome, Edge or Opera on a computer">
-                  USB · COMPUTER ONLY
-                </button>
-              </>
-            )
-          ) : (
-            <>
-              <button class="btn" disabled={busy} onClick={() => void run(() => lab.flipper.disconnect())}>
-                DISCONNECT
+        {v.link !== 'CONNECTED' ? (
+          // No Web Serial here (a phone, Safari, Firefox): USB says NO and where it works; the demo is the way in.
+          <LabWays
+            label="Ways to connect a Flipper on this device"
+            ways={flipperWays(caps)}
+            act={(w) =>
+              w.id === 'usb'
+                ? { label: 'CONNECT FLIPPER (USB)', run: () => void run(() => lab.flipper.connect('serial')), disabled: busy || v.link === 'CONNECTING' || w.state === 'NO' }
+                : { label: 'DEMO FLIPPER', run: () => void run(() => lab.flipper.connect('demo')), disabled: busy || v.link === 'CONNECTING' }
+            }
+          />
+        ) : (
+          <div class="actions">
+            <button class="btn" disabled={busy} onClick={() => void run(() => lab.flipper.disconnect())}>
+              DISCONNECT
+            </button>
+            {v.origin === 'SIMULATED' && (
+              <button class="btn" title="Demo only: pull the virtual cable, to see what happens when a link drops" onClick={() => lab.flipper.demo?.unplug()}>
+                PULL DEMO CABLE
               </button>
-              {v.origin === 'SIMULATED' && (
-                <button class="btn" title="Demo only: pull the virtual cable, to see what happens when a link drops" onClick={() => lab.flipper.demo?.unplug()}>
-                  PULL DEMO CABLE
-                </button>
-              )}
-            </>
-          )}
-        </div>
-        {!serial && <p class="note warn">This browser has no Web Serial: a real Flipper needs Chrome, Edge or Opera on a computer. The demo works everywhere.</p>}
+            )}
+          </div>
+        )}
         {error && <p class="note warn">{error}</p>}
         {v.error && v.error.code !== 'NotFoundError' && (
           <p class="note warn">

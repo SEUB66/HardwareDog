@@ -24,11 +24,14 @@ import { VALUE_FORMATS, formatValue, parseValue, toHex, type ValueFormat } from 
 import type { Lab } from '../../core/lab/context';
 import { errorInfo } from '../../core/lab/events';
 import type { LabSessionData } from '../../core/lab/session';
+import { bleWays } from '../../core/labways';
+import { useDeviceCheck } from '../components/DeviceCheck';
 import { Panel } from '../components/Panel';
 import { Tag } from '../components/Tag';
 import { HexView } from './HexView';
 import { LabLog } from './LabLog';
 import { LabSessionsPanel } from './LabSessionsPanel';
+import { LabWays } from './LabWays';
 import { SessionStrip } from './SessionStrip';
 import { useRev } from './useRev';
 import { useSettled } from './useSettled';
@@ -59,7 +62,8 @@ const PALETTE = ['var(--cyan)', 'var(--pink)', 'var(--amber)', 'var(--green)', '
 function Capabilities({ caps, onRefresh }: { caps: Capability[] | null; onRefresh: () => void }) {
   return (
     <details class="caps-box">
-      <summary>WHAT THIS COMPUTER CAN DO (checked live)</summary>
+      <summary>EVERY CHECK, AND WHERE EACH WORKS</summary>
+      <div class="table-scroll">
       <table class="trace">
         <thead>
           <tr>
@@ -82,10 +86,12 @@ function Capabilities({ caps, onRefresh }: { caps: Capability[] | null; onRefres
           ))}
         </tbody>
       </table>
+      </div>
       <button class="btn" onClick={onRefresh}>
         CHECK AGAIN
       </button>
       <p class="note dim">As documented by browser vendors when this was written; the live check above is what counts on this machine.</p>
+      <div class="table-scroll">
       <table class="trace">
         <thead>
           <tr>
@@ -106,6 +112,7 @@ function Capabilities({ caps, onRefresh }: { caps: Capability[] | null; onRefres
           ))}
         </tbody>
       </table>
+      </div>
     </details>
   );
 }
@@ -142,15 +149,31 @@ function RssiChart({ devices, now }: { devices: BleDevice[]; now: number }) {
   );
 }
 
-function Scan({ lab, selected, onSelect, focus, onFocus }: { lab: Lab; selected: string[]; onSelect: (k: string[]) => void; focus: string | null; onFocus: (k: string) => void }) {
+interface ScanProps {
+  lab: Lab;
+  selected: string[];
+  onSelect: (k: string[]) => void;
+  focus: string | null;
+  onFocus: (k: string) => void;
+  onTool: (t: BleTool) => void;
+  onSetup: (() => void) | undefined;
+}
+
+function Scan({ lab, selected, onSelect, focus, onFocus, onTool, onSetup }: ScanProps) {
   const ble = lab.ble;
   useRev(ble.model);
   const [caps, setCaps] = useState<Capability[] | null>(null);
+  const device = useDeviceCheck();
+  const ways = bleWays(caps, device.caps);
+  const dogdElsewhere = device.caps.find((c) => c.id === 'dogd')?.state === 'PARTIAL';
   const [filter, setFilter] = useState<BleFilter>({ text: '', minRssi: null, namedOnly: false, connectableOnly: false });
   const [sort, setSort] = useState<BleSort>('rssi');
   const [error, setError] = useState<string | null>(null);
   const frozen = useRef<BleDevice[] | null>(null);
-  const refresh = () => void detectCapabilities().then(setCaps, () => {});
+  const refresh = () => {
+    setCaps(null);
+    void detectCapabilities().then(setCaps, () => {});
+  };
   useEffect(refresh, []);
   const now = performance.now();
   const live = viewDevices(ble.model.devices.values(), filter, sort, names.company);
@@ -175,6 +198,31 @@ function Scan({ lab, selected, onSelect, focus, onFocus }: { lab: Lab; selected:
   return (
     <>
       <Panel title="BLE SCAN" info="Advertisements as this computer's Bluetooth API reports them, not a radio capture. Every id is shown as observed; changing random addresses are new rows, never merged.">
+        {!ble.scanning && (
+          <>
+            <LabWays
+              label="Ways to scan on this device"
+              ways={ways}
+              act={(w) =>
+                w.id === 'demo'
+                  ? { label: 'DEMO SCAN', run: () => start('DEMO') }
+                  : w.id === 'browser'
+                    ? w.gattOnly
+                      ? { label: 'OPEN GATT', run: () => onTool('GATT') }
+                      : { label: 'SCAN WITH THIS BROWSER', run: () => start('WEB BLUETOOTH'), disabled: w.state === 'NO' || w.state === 'CHECKING' }
+                    : // dogd on another computer: the way to it. Not reached here: trying again says why.
+                      onSetup && dogdElsewhere && w.state !== 'YES'
+                      ? { label: 'PHONE SETUP', run: onSetup }
+                      : { label: 'SCAN WITH DOGD', run: () => start('DOGD'), disabled: capOf('DOGD', 'scan')?.state === 'UNSUPPORTED' }
+              }
+            />
+            <p class="lab-ways-foot">
+              <button class="link" onClick={refresh}>
+                CHECK AGAIN
+              </button>
+            </p>
+          </>
+        )}
         <div class="actions">
           {ble.scanning ? (
             <>
@@ -186,19 +234,7 @@ function Scan({ lab, selected, onSelect, focus, onFocus }: { lab: Lab; selected:
                 STOP SCAN
               </button>
             </>
-          ) : (
-            <>
-              <button class="btn primary" disabled={capOf('DOGD', 'scan')?.state === 'UNSUPPORTED'} title={capOf('DOGD', 'scan')?.detail} onClick={() => start('DOGD')}>
-                SCAN WITH DOGD
-              </button>
-              <button class="btn" disabled={capOf('WEB BLUETOOTH', 'scan')?.state === 'UNSUPPORTED'} title={capOf('WEB BLUETOOTH', 'scan')?.detail} onClick={() => start('WEB BLUETOOTH')}>
-                SCAN WITH THIS BROWSER
-              </button>
-              <button class="btn" title="Simulated advertisers, labeled DEMO" onClick={() => start('DEMO')}>
-                DEMO SCAN
-              </button>
-            </>
-          )}
+          ) : null}
           {ble.origin === 'SIMULATED' && <Tag status="WARN" label="DEMO DATA" />}
           {ble.state === 'REPLAY' && <Tag status="INFO" label={`REPLAY · ${ble.replayOf}`} />}
           {ble.state === 'REPLAY' && ble.replayIntegrity && <Tag status={ble.replayIntegrity === 'VERIFIED' ? 'PASS' : 'WARN'} label={ble.replayIntegrity} />}
@@ -284,9 +320,13 @@ function Scan({ lab, selected, onSelect, focus, onFocus }: { lab: Lab; selected:
                     </td>
                     <td class="num">{d.count}</td>
                     <td class="small">
-                      {[...d.manufacturer.keys()].map((c) => names.company(c) ?? `0x${shortUuid(c)}`).join(', ')}
-                      {d.serviceData.size ? ` · svc ${[...d.serviceData.keys()].join(' ')}` : ''}
-                      {d.services.length ? ` · uuids ${d.services.length}` : ''}
+                      {[
+                        [...d.manufacturer.keys()].map((c) => names.company(c) ?? `0x${shortUuid(c)}`).join(', '),
+                        d.serviceData.size ? `svc ${[...d.serviceData.keys()].join(' ')}` : '',
+                        d.services.length ? `uuids ${d.services.length}` : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
                     </td>
                     <td class="small">{d.adapter}</td>
                   </tr>
@@ -581,7 +621,7 @@ function Gatt({ lab }: { lab: Lab }) {
   );
 }
 
-export function BluetoothLab({ lab, tool, onTool }: { lab: Lab; tool: BleTool; onTool: (t: BleTool) => void }) {
+export function BluetoothLab({ lab, tool, onTool, onSetup }: { lab: Lab; tool: BleTool; onTool: (t: BleTool) => void; onSetup?: () => void }) {
   useRev(lab.ble);
   const [selected, setSelected] = useState<string[]>([]);
   const [focus, setFocus] = useState<string | null>(null);
@@ -617,7 +657,7 @@ export function BluetoothLab({ lab, tool, onTool }: { lab: Lab; tool: BleTool; o
             ))}
           </nav>
           <div class="lab-workspace">
-            {tool === 'SCAN' && <Scan lab={lab} selected={selected} onSelect={setSelected} focus={focus} onFocus={(k) => (setFocus(k), onTool('INSPECT'))} />}
+            {tool === 'SCAN' && <Scan lab={lab} selected={selected} onSelect={setSelected} focus={focus} onFocus={(k) => (setFocus(k), onTool('INSPECT'))} onTool={onTool} onSetup={onSetup} />}
             {tool === 'INSPECT' && <Inspect lab={lab} focus={focus} />}
             {tool === 'GATT' && <Gatt lab={lab} />}
             {tool === 'LOG' && <LabLog lab={lab} only="BLE" />}
