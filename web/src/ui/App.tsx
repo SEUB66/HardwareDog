@@ -3,7 +3,7 @@ import type { ArchiveWriter, SessionArchive, SessionMeta } from '../core/archive
 import { persistStorage, storagePersisted } from '../core/archive';
 import { BUILD } from '../core/ascii';
 import { caseFrom } from '../core/cases';
-import { SCREENS, type CommandContext, type Screen } from '../core/commands';
+import type { CommandContext, Screen } from '../core/commands';
 import { duration, sessionId } from '../core/format';
 import { buildReport, reportToText } from '../core/report';
 import { reportToHtml, reportToPdf } from '../core/reportFormats';
@@ -25,6 +25,9 @@ import headSrc1x from '../../../assets/brand/web/hd-head-1x.webp';
 import headSrc2x from '../../../assets/brand/web/hd-head-2x.webp';
 import headSrc3x from '../../../assets/brand/web/hd-head-3x.webp';
 import { Icon, SCREEN_PURPOSE } from './components/Icon';
+import { NAV_GROUPS, NEEDS_SOURCE, phoneBar, screenName } from './nav';
+import { SourceGuide } from './components/SourceGuide';
+import { isGuideScreen } from '../core/sources';
 import { Boot } from './Boot';
 import { CommandPalette, type PaletteEntry } from './CommandPalette';
 import { Hint } from './components/Hint';
@@ -75,7 +78,6 @@ interface Session {
 }
 
 /** Shown on phones; everything else sits behind MORE (spec 32). */
-const PRIMARY: readonly Screen[] = ['STATUS', 'TRACE', 'POWER', 'PROBE'];
 const DIGIT_SCREENS: readonly Screen[] = ['STATUS', 'TRACE', 'POWER', 'USB', 'SERIAL', 'BUS', 'NET'];
 
 let sessionCounter = 0;
@@ -823,6 +825,11 @@ export function App({ archive, lab }: { archive: SessionArchive; lab: Lab }) {
     }
   })();
   const labScreen = screen === 'FLIPPER' || screen === 'BLE' || screen === 'CAMERA';
+  /** A source is on: the instrument's screens have something to show. */
+  const live = session.transport !== null;
+  /** An instrument screen with nothing connected: it says where its data comes from. */
+  const guide = !live && isGuideScreen(screen) ? screen : null;
+  const bar = phoneBar(live, live && system.observes('power'));
 
   return (
     <div class={`shell${moreOpen ? ' menu-open' : ''}`}>
@@ -846,7 +853,7 @@ export function App({ archive, lab }: { archive: SessionArchive; lab: Lab }) {
           <Hint text={explain('DEVICE', 'HEADER')} class="k">
             DEVICE
           </Hint>
-          <span class="v">{system.pack ? `${system.dogs.length} DOGS` : system.device.id}</span>
+          <span class="v">{system.pack ? `${system.dogs.length} DOGS` : session.transport ? system.device.id : 'NONE'}</span>
         </span>
         <span class="field opt via">
           <Hint text={explain('VIA', 'HEADER')} class="k">
@@ -854,18 +861,23 @@ export function App({ archive, lab }: { archive: SessionArchive; lab: Lab }) {
           </Hint>
           <span class={`v${system.origin === 'SIMULATED' ? ' warn' : ''}`}>{viaLabel(system)}</span>
         </span>
-        <span class="field opt">
-          <Hint text={explain('SESSION', 'HEADER')} class="k">
-            SESSION
-          </Hint>
-          <span class="v">{session.transport ? duration(now - system.startedAt) : '--'}</span>
-        </span>
-        <span class="field opt wide">
-          <Hint text={explain('SESSION ID', 'HEADER')} class="k">
-            SESSION ID
-          </Hint>
-          <span class="v">{system.replayOf?.id ?? (session.transport ? sessionId(system.startedAt) : '--')}</span>
-        </span>
+        {/* A session's fields once there is one: no row of "--" before. */}
+        {session.transport && (
+          <span class="field opt">
+            <Hint text={explain('SESSION', 'HEADER')} class="k">
+              SESSION
+            </Hint>
+            <span class="v">{duration(now - system.startedAt)}</span>
+          </span>
+        )}
+        {session.transport && (
+          <span class="field opt wide">
+            <Hint text={explain('SESSION ID', 'HEADER')} class="k">
+              SESSION ID
+            </Hint>
+            <span class="v">{system.replayOf?.id ?? sessionId(system.startedAt)}</span>
+          </span>
+        )}
         <span class="spacer" />
         {system.trace.paused && <Tag status="WARN" label="TRACE PAUSED" />}
         {system.replayOf && <Tag status="INFO" label="REPLAY" />}
@@ -895,24 +907,42 @@ export function App({ archive, lab }: { archive: SessionArchive; lab: Lab }) {
 
       <nav class={`nav${moreOpen ? ' more-open' : ''}`} aria-label="Sections">
         <ul>
-          {SCREENS.map((s) => {
-            const digit = DIGIT_SCREENS.indexOf(s);
-            return (
-              <li key={s} class={PRIMARY.includes(s) ? undefined : 'secondary'}>
-                <button aria-current={screen === s ? 'page' : undefined} onClick={() => navigate(s)} title={SCREEN_PURPOSE[s]}>
-                  <Icon name={s} />
-                  <span class="nav-label">
-                    <span class="nav-name">
-                      {s}
-                      {isNewScreen(s) && <span class="nav-new">NEW</span>}
-                    </span>
-                    <span class="nav-purpose">{SCREEN_PURPOSE[s]}</span>
-                  </span>
-                  <span class="key">{digit >= 0 ? digit + 1 : ''}</span>
-                </button>
+          {NAV_GROUPS.map((g) => [
+            g.label && (
+              <li key={`group-${g.id}`} class="nav-head">
+                <span>{g.label}</span>
+                {g.id === 'instrument' && <small class={live ? 'live' : undefined}>{live ? 'LIVE' : 'needs a source'}</small>}
               </li>
-            );
-          })}
+            ),
+            ...g.screens.map((s) => {
+              const digit = DIGIT_SCREENS.indexOf(s);
+              const at = bar.indexOf(s);
+              const name = screenName(s, live);
+              // The instrument's screens show nothing until a source is on: said, not hidden.
+              const idle = !live && NEEDS_SOURCE.includes(s);
+              const purpose = name === 'HOME' ? 'start here: what works here' : SCREEN_PURPOSE[s];
+              return (
+                <li key={s} class={at >= 0 ? 'primary' : 'secondary'} style={at >= 0 ? { '--at': at } : undefined}>
+                  <button
+                    class={idle ? 'idle' : undefined}
+                    aria-current={screen === s ? 'page' : undefined}
+                    onClick={() => navigate(s)}
+                    title={idle ? `${purpose} (needs a source: a board, a probe, dogd or the demo)` : purpose}
+                  >
+                    <Icon name={name === 'HOME' ? 'HOME' : s} />
+                    <span class="nav-label">
+                      <span class="nav-name">
+                        {name}
+                        {isNewScreen(s) && <span class="nav-new">NEW</span>}
+                      </span>
+                      <span class="nav-purpose">{purpose}</span>
+                    </span>
+                    <span class="key">{digit >= 0 ? digit + 1 : ''}</span>
+                  </button>
+                </li>
+              );
+            }),
+          ])}
           {/* The open MORE menu on a phone: its last row carries the mark. */}
           <li class="nav-plate" aria-hidden="true">
             <img src={headSrc1x} srcset={`${headSrc1x} 1x, ${headSrc2x} 2x, ${headSrc3x} 3x`} width={34} height={34} alt="" />
@@ -947,7 +977,19 @@ export function App({ archive, lab }: { archive: SessionArchive; lab: Lab }) {
           {screenSaid}
         </p>
         <UpdateNote lab={lab} recording={session.transport !== null && !(session.transport instanceof ReplayTransport) && !!session.writer && !session.writer.error} />
-        {session.transport === null && screen !== 'STATUS' && !labScreen && <ConnectStrip onChoose={() => navigate('STATUS')} onDemo={() => void switchTransport('SIMULATOR')} />}
+        {guide && (
+          <SourceGuide
+            screen={guide}
+            onPhone={() => navigate('SETUP')}
+            onSource={(id) => {
+              if (id === 'console') void openConsole();
+              else if (id === 'probe') void switchTransport('WEB SERIAL');
+              else if (id === 'dogd') void (guide === 'NET' ? openNetwork() : switchTransport('DOGD'));
+              else void switchTransport('SIMULATOR');
+            }}
+          />
+        )}
+        {session.transport === null && screen !== 'STATUS' && !labScreen && !guide && <ConnectStrip onChoose={() => navigate('STATUS')} onDemo={() => void switchTransport('SIMULATOR')} />}
         {home && (
           <Home
             lang={browserLang()}
@@ -974,10 +1016,19 @@ export function App({ archive, lab }: { archive: SessionArchive; lab: Lab }) {
           onConnect={() => navigate('SETUP')}
           onStop={demoOf(session.transport) ? () => void start(null) : null}
         />}
-        {!home && (
+        {!home && !guide && (
           <Boundary key={screen} where={screen} onError={(detail) => system.uiFailed(screen, detail)}>
             {body}
           </Boundary>
+        )}
+        {/* Nothing connected: the screen, faded, is what a source will fill. */}
+        {guide && (
+          <div class="source-preview" aria-label={`${screen} once a source is on`}>
+            <p class="source-preview-k">WHAT {screen} SHOWS ONCE A SOURCE IS ON</p>
+            <Boundary key={screen} where={screen} onError={(detail) => system.uiFailed(screen, detail)}>
+              {body}
+            </Boundary>
+          </div>
         )}
       </main>
 

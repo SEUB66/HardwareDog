@@ -3,6 +3,7 @@ import type { Screen } from '../../core/commands';
 /** Line icons, 24 x 24, drawn with the current text color. */
 const PATHS: Record<string, string> = {
   STATUS: 'M3 12h4l2-6 4 12 2-6h6',
+  HOME: 'M3 11.5 12 4l9 7.5M5.5 9.8V20h5v-5.5h3V20h5V9.8',
   TRACE: 'M4 6h16M4 12h10M4 18h13',
   POWER: 'M13 2 5 13h6l-1 9 8-11h-6z',
   USB: 'M12 3v14M12 3l-2.5 3h5zM12 11l-4-2v-3M12 13l4-2V8.5M10 20a2 2 0 1 0 4 0 2 2 0 0 0-4 0',

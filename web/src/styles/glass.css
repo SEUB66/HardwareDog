@@ -1044,3 +1044,141 @@ body {
     display: none;
   }
 }
+
+/* 5. The menu in groups: a heading per group, the instrument's screens dimmed
+      until a source is on (still there, still reachable: the place never moves). */
+@media (min-width: 761px) {
+  .nav button {
+    padding-block: 6px;
+  }
+}
+.nav li.nav-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 6px 0 0;
+  padding: 8px 10px 2px;
+  border-top: 1px solid var(--border);
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  color: var(--text-dim);
+}
+.nav li.nav-head small {
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  color: var(--amber);
+}
+.nav li.nav-head small.live {
+  letter-spacing: 0.14em;
+  color: var(--green);
+}
+.nav button.idle .nav-name,
+.nav button.idle .icon {
+  opacity: 0.55;
+}
+.nav button.idle[aria-current='page'] .nav-name {
+  opacity: 1;
+}
+@media (max-width: 760px) {
+  /* The bar: four buttons chosen for what is on (src/ui/nav.ts), then MORE. */
+  .nav li.primary {
+    order: var(--at);
+  }
+  .nav li.nav-head {
+    display: none;
+  }
+  .nav.more-open li.nav-head {
+    display: flex;
+    order: 10;
+    grid-column: 1 / -1;
+    margin: 6px 0 0;
+    padding: 8px 8px 2px;
+  }
+  .nav button.idle .nav-name,
+  .nav button.idle .icon {
+    opacity: 0.5;
+  }
+}
+
+/* 6. WHERE A SCREEN COMES FROM: THIS DEVICE's table, as the way in
+      (components/SourceGuide.tsx). */
+.source-guide .aside {
+  color: var(--amber);
+}
+.source-lead {
+  margin: 2px 0 8px;
+  color: var(--text-dim);
+  font-size: 13px;
+}
+.source-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.source-row {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+  padding: 12px 4px;
+  border-top: 1px solid var(--border);
+}
+.source-row:first-child {
+  border-top: 0;
+}
+.source-main {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.source-name {
+  font-family: var(--cond);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--text);
+}
+.source-gives {
+  color: var(--text);
+  line-height: 1.45;
+}
+.source-why {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+.source-row.is-no .source-name,
+.source-row.is-no .source-gives {
+  color: var(--text-dim);
+}
+.source-act .btn {
+  white-space: nowrap;
+}
+.source-preview {
+  margin-top: 18px;
+}
+.source-preview-k {
+  margin: 0 0 8px;
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  color: var(--text-dim);
+}
+.source-preview-k ~ * {
+  opacity: 0.45;
+  filter: saturate(0.5);
+}
+@media (max-width: 760px) {
+  .source-row {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 8px 12px;
+    align-items: start;
+  }
+  .source-act {
+    grid-column: 1 / -1;
+  }
+  .source-act .btn {
+    width: 100%;
+  }
+}
