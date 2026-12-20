@@ -16,7 +16,7 @@ export interface NavGroup {
 export const NAV_GROUPS: readonly NavGroup[] = [
   { id: 'home', label: null, screens: ['STATUS'] },
   { id: 'instrument', label: 'INSTRUMENT', screens: ['TRACE', 'POWER', 'USB', 'SERIAL', 'BUS', 'NET'] },
-  { id: 'labs', label: 'LABS', screens: ['BLE', 'CAMERA', 'FLIPPER'] },
+  { id: 'labs', label: 'LABS', screens: ['DEVICES', 'BLE', 'CAMERA', 'FLIPPER'] },
   { id: 'tools', label: 'TOOLS', screens: ['PROBE', 'REPORT', 'SETUP'] },
 ];
 
@@ -28,10 +28,11 @@ export const NEEDS_SOURCE: readonly Screen[] = NAV_GROUPS.find((g) => g.id === '
  * what the spec puts first on a phone (32: status, trace, power, quick
  * probes), the network in place of power for a source that has none (this
  * computer through dogd). Without one, the instrument's screens would be
- * empty: the home, and what works with no source at all.
+ * empty: the home, and what works with no source at all on any phone
+ * (controllers and photos work on an iPhone too; SETUP holds the pairing).
  */
 export function phoneBar(live: boolean, power: boolean): readonly Screen[] {
-  if (!live) return ['STATUS', 'CAMERA', 'BLE', 'SETUP'];
+  if (!live) return ['STATUS', 'DEVICES', 'CAMERA', 'SETUP'];
   return ['STATUS', 'TRACE', power ? 'POWER' : 'NET', 'PROBE'];
 }
 

@@ -10,7 +10,7 @@ import { byHere } from './labways';
  * shows there, and what to do instead: the same table, the same words.
  */
 export type GuideScreen = 'TRACE' | 'POWER' | 'USB' | 'SERIAL' | 'BUS' | 'NET';
-export type SourceId = 'console' | 'probe' | 'dogd' | 'demo';
+export type SourceId = 'browser' | 'console' | 'probe' | 'dogd' | 'demo';
 
 export interface SourceRow {
   id: SourceId;
@@ -23,6 +23,7 @@ export interface SourceRow {
 }
 
 const NAME: Record<SourceId, string> = {
+  browser: 'THIS BROWSER',
   console: 'SERIAL CONSOLE',
   probe: 'HARDWARE DOG PROBE',
   dogd: 'DOGD',
@@ -46,6 +47,8 @@ const GIVES: Record<GuideScreen, Partial<Record<SourceId, string>>> = {
     demo: DEMO,
   },
   USB: {
+    // not a stream for this screen: the Devices Lab, one device at a time, what it is
+    browser: 'what a device plugged here is (a phone and its mode, a controller, a board), in DEVICES',
     probe: 'the device on the cable: enumeration, speed, disconnects',
     dogd: 'the USB devices of the computer dogd runs on',
     demo: DEMO,
@@ -79,7 +82,7 @@ export function sourcesFor(screen: GuideScreen, caps: readonly DeviceCapability[
       rows.push({ id, source: NAME[id], gives, state: 'YES', why: 'on any browser, any device' });
       continue;
     }
-    const from = cap(id === 'dogd' ? 'dogd' : 'serial');
+    const from = cap(id === 'dogd' ? 'dogd' : id === 'browser' ? 'usb' : 'serial');
     if (!from) continue;
     rows.push({ id, source: NAME[id], gives, state: from.state, why: from.detail, ...(from.instead ? { instead: from.instead } : {}) });
   }

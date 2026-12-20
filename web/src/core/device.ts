@@ -22,7 +22,7 @@ export interface DeviceInfo {
 export type Support = 'YES' | 'PARTIAL' | 'NO' | 'CHECKING';
 
 export interface DeviceCapability {
-  id: 'serial' | 'bluetooth' | 'camera' | 'dogd' | 'offline' | 'storage' | 'install' | 'window' | 'demo';
+  id: 'usb' | 'gamepad' | 'serial' | 'bluetooth' | 'camera' | 'dogd' | 'offline' | 'storage' | 'install' | 'window' | 'demo';
   tool: string;
   state: Support;
   detail: string;
@@ -76,6 +76,10 @@ export function deviceInfo(nav: Navigator = navigator, standalone = false, secur
 
 /** What the page can see of this browser's functions: given by the caller, so it can be tested. */
 export interface DeviceFunctions {
+  /** WebUSB: the browser's chooser lists the USB devices plugged here. */
+  usb: boolean;
+  /** The Gamepad API: controllers, plugged or paired. */
+  gamepad: boolean;
   serial: boolean;
   bluetooth: boolean;
   bluetoothScan: boolean;
@@ -94,7 +98,7 @@ export interface DeviceFunctions {
 
 /** The browser's own functions, read here and now. */
 export function readFunctions(dogd: DeviceFunctions['dogd'], persisted: boolean | null, installPrompt: boolean, dogdHere: string | null = null): DeviceFunctions {
-  const nav = navigator as Navigator & { serial?: unknown; bluetooth?: { requestLEScan?: unknown } };
+  const nav = navigator as Navigator & { serial?: unknown; usb?: unknown; bluetooth?: { requestLEScan?: unknown } };
   let indexedDb = false;
   try {
     indexedDb = !!globalThis.indexedDB;
@@ -102,6 +106,8 @@ export function readFunctions(dogd: DeviceFunctions['dogd'], persisted: boolean 
     indexedDb = false;
   }
   return {
+    usb: !!nav.usb,
+    gamepad: typeof nav.getGamepads === 'function',
     serial: !!nav.serial,
     bluetooth: !!nav.bluetooth,
     bluetoothScan: !!nav.bluetooth?.requestLEScan,
@@ -124,6 +130,36 @@ export function deviceCapabilities(d: DeviceInfo, f: DeviceFunctions): DeviceCap
   const insecure = 'this page is not https or localhost: the browser keeps it from devices';
   const chromium = !apple && /^(Chrome|Edge|Opera|Samsung Internet)/.test(d.browser);
   const out: DeviceCapability[] = [];
+  out.push(
+    f.usb && d.secure
+      ? {
+          id: 'usb',
+          tool: 'DEVICES · WHAT IS PLUGGED IN (USB)',
+          state: 'YES',
+          detail:
+            d.form === 'computer'
+              ? 'WebUSB: a phone (and its mode), a controller, a board, picked in the browser\'s chooser; a phone in fastboot answers read-only questions'
+              : 'WebUSB: a device plugged into this phone or tablet through an OTG adapter',
+        }
+      : {
+          id: 'usb',
+          tool: 'DEVICES · WHAT IS PLUGGED IN (USB)',
+          state: 'NO',
+          detail: !d.secure ? insecure : apple ? 'no browser on iPhone or iPad has WebUSB' : `${d.browser} has no WebUSB`,
+          instead:
+            d.form === 'computer'
+              ? `Chrome, Edge or Opera on this computer${d.os === 'Linux' ? '; or dogd, which lists every USB device of this computer' : ''}`
+              : 'a computer with Chrome, Edge or Opera; controllers work here (CONTROLLERS)',
+        },
+  );
+  out.push(
+    // The Gamepad API is for secure pages only: a page dogd serves over the Wi-Fi (http) has none.
+    !d.secure
+      ? { id: 'gamepad', tool: 'DEVICES · CONTROLLERS', state: 'NO', detail: insecure, instead: 'open hardwaredog.org (https) on this device' }
+      : f.gamepad
+        ? { id: 'gamepad', tool: 'DEVICES · CONTROLLERS', state: 'YES', detail: 'a controller on USB or Bluetooth shows up once a button is pressed: its name, buttons, sticks' }
+        : { id: 'gamepad', tool: 'DEVICES · CONTROLLERS', state: 'NO', detail: `${d.browser} has no Gamepad API`, instead: 'any current browser: Chrome, Edge, Firefox, Safari' },
+  );
   out.push(
     f.serial && d.secure
       ? { id: 'serial', tool: 'SERIAL CONSOLE · HARDWARE DOG PROBE · FLIPPER LAB (USB)', state: 'YES', detail: 'Web Serial: a board, a probe or a Flipper on USB, picked in the browser\'s chooser' }
@@ -193,8 +229,11 @@ export function deviceCapabilities(d: DeviceInfo, f: DeviceFunctions): DeviceCap
                 id: 'dogd',
                 tool: DOGD_TOOL,
                 state: 'NO',
-                detail: 'dogd does not answer on this computer',
-                instead: 'start it: dogd serve --source host (packages for Kali, Debian, Ubuntu; docs/INSTALL.md)',
+                detail:
+                  d.os === 'Linux'
+                    ? 'dogd does not answer on this computer'
+                    : `dogd does not answer on this computer; on ${d.os} it reads the network only (USB and Bluetooth: Linux)`,
+                instead: `no download is published yet: build it (docs/INSTALL.md, BUILD IT YOURSELF), then dogd serve --source host${d.os === 'Linux' ? '' : '. USB devices: DEVICES, in this browser'}`,
               }
             : {
                 id: 'dogd',

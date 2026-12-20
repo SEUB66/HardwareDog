@@ -1677,3 +1677,224 @@ button.linkish {
     display: block;
   }
 }
+
+/* ---------------------------------------------------------- devices lab
+   What is plugged in: one card per USB device (what it is, how we know,
+   what to do), a phone's fastboot answers under it; controllers live. */
+
+.devices-lab .lab-tools button[aria-current='page'] {
+  border-bottom-color: var(--cyan);
+}
+.lab-tool-count {
+  color: var(--cyan);
+}
+.usb-hints {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding: 0 0 0 18px;
+  color: var(--text-dim);
+  font-size: var(--fs-text);
+}
+.usb-hints b {
+  color: var(--text);
+  font-weight: 600;
+}
+.usb-cards {
+  display: grid;
+  gap: var(--gap);
+}
+.usb-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--lab-line, var(--border));
+  border-left: 3px solid var(--cyan);
+  background: var(--lab-surface, var(--panel));
+}
+.usb-card.kind-phone_boot {
+  border-left-color: var(--amber);
+}
+.usb-card.kind-controller {
+  border-left-color: var(--lab-orange, var(--amber));
+}
+.usb-card.is-gone {
+  opacity: 0.62;
+}
+.usb-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  min-width: 0;
+}
+.usb-card-head .tag-hint {
+  margin-left: auto;
+}
+.usb-kind {
+  color: var(--cyan);
+  font: 600 var(--fs-meta) var(--mono);
+  letter-spacing: 0.08em;
+}
+.usb-name {
+  font: 600 16px var(--cond);
+  letter-spacing: 0.04em;
+  overflow-wrap: anywhere;
+}
+.usb-id {
+  color: var(--text-dim);
+  font-size: var(--fs-meta);
+}
+.usb-what {
+  margin: 0;
+  font-size: 15px;
+}
+.usb-facts {
+  margin: 0;
+}
+.usb-k {
+  margin-right: 6px;
+  color: var(--text-dim);
+  font: 600 var(--fs-meta) var(--mono);
+  letter-spacing: 0.08em;
+}
+.usb-basis {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: var(--fs-meta);
+  overflow-wrap: anywhere;
+}
+.usb-next {
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px dashed var(--lab-line, var(--border));
+  font-size: var(--fs-text);
+}
+.usb-card .actions {
+  margin: 2px 0 0;
+}
+.fastboot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--lab-line, var(--border));
+}
+.fastboot p.usb-k {
+  margin: 0;
+}
+.usb-functions summary,
+.fastboot summary {
+  color: var(--text-dim);
+  font: 600 var(--fs-meta) var(--mono);
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+
+/* controllers */
+.pad-wait {
+  padding: 18px 8px;
+  text-align: center;
+}
+.pad-wait-big {
+  margin: 0 0 6px;
+  color: var(--cyan);
+  font: 600 20px var(--cond);
+  letter-spacing: 0.1em;
+  animation: pad-blink 1.6s steps(2, start) infinite;
+}
+@keyframes pad-blink {
+  to {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pad-wait-big {
+    animation: none;
+  }
+}
+.pad-wait .usb-hints {
+  max-width: 520px;
+  margin: 10px auto 0;
+  text-align: left;
+}
+.pad-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 6px 0;
+}
+.pad-btn {
+  --v: 0;
+  min-width: 44px;
+  padding: 5px 6px;
+  border: 1px solid var(--lab-line, var(--border));
+  color: var(--text-dim);
+  font: 600 var(--fs-meta) var(--mono);
+  letter-spacing: 0.04em;
+  text-align: center;
+  /* a trigger fills from the bottom as it is pressed */
+  background: linear-gradient(to top, var(--panel-alt) calc(var(--v) * 100%), transparent 0); /* color-mix fallback */
+  background: linear-gradient(to top, color-mix(in srgb, var(--cyan) 38%, transparent) calc(var(--v) * 100%), transparent 0);
+}
+.pad-btn.on {
+  border-color: var(--cyan);
+  background: var(--cyan);
+  color: var(--bg);
+}
+.pad-sticks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.pad-stick {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+}
+.pad-stick-well {
+  position: relative;
+  width: 84px;
+  height: 84px;
+  border: 1px solid var(--lab-line, var(--border));
+  border-radius: 50%;
+}
+.pad-stick-well::before,
+.pad-stick-well::after {
+  content: '';
+  position: absolute;
+  background: var(--lab-line, var(--border));
+}
+.pad-stick-well::before {
+  top: 8px;
+  bottom: 8px;
+  left: 50%;
+  width: 1px;
+}
+.pad-stick-well::after {
+  top: 50%;
+  right: 8px;
+  left: 8px;
+  height: 1px;
+}
+.pad-stick-well i {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 50%;
+  background: var(--cyan);
+}
+.pad-stick figcaption {
+  color: var(--text-dim);
+  font-size: var(--fs-meta);
+}
+@media (max-width: 760px) {
+  .usb-card-head .tag-hint {
+    margin-left: 0;
+  }
+}

@@ -98,13 +98,16 @@ landing page (official branding, project laws, light/dark theme),
 `diagnostic.html` opens the local diagnostic interface. It opens NOT CONNECTED
 and measures nothing until you choose a source: the SERIAL CONSOLE of any
 board (no probe needed: an Arduino, an ESP32, a USB-UART adapter;
-docs/CONSOLE.md), this computer, its network and its USB devices
-(`dogd --source host`, no probe needed; docs/DOGD.md; on Linux, one command:
-`curl --proto '=https' --tlsv1.2 -fsSL https://hardwaredog.org/install | bash`, docs/INSTALL.md), a Hardware Dog probe over Web Serial or dogd, a recorded
+docs/CONSOLE.md), this computer, its network and (on Linux) its USB devices
+(`dogd --source host`, no probe needed; docs/DOGD.md; no dogd release is
+published yet: build it, docs/INSTALL.md), a Hardware Dog probe over Web Serial or dogd, a recorded
 `.hdlog`, or DEMO MODE (the simulator, only when you ask for it; a link can
 ask with `?demo` or `?scenario=HD-T004`).
 They use bundled assets and fonts; the landing page has no account,
-subscription, telemetry or runtime network dependency.
+subscription, telemetry or runtime network dependency. Without any source,
+the DEVICES Lab says what a plugged device is, in the browser: a phone and
+its mode (a phone in fastboot gives its model and lock state, read only), a
+controller, a board.
 
 ```text
 REQUIRES    Node.js 20+

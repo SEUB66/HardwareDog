@@ -33,6 +33,18 @@ export const FEATURES: Feature[] = [
     since: '2026-10-17',
     isNew: true,
   },
+  // Not first: the first entry is What's New's picture (the Camera Sniffer banner), and this one has none yet.
+  {
+    id: 'devices-lab',
+    screen: 'DEVICES',
+    name: 'DEVICES LAB',
+    pitch: {
+      en: 'Plug in a phone, a controller, a board: it says what it is and which mode it is in. In the browser, nothing to install.',
+      fr: 'Branchez un téléphone, une manette, une carte : il dit ce qu’il est et dans quel mode. Dans le navigateur, rien à installer.',
+    },
+    since: '2026-12-20',
+    isNew: true,
+  },
   {
     id: 'companion-tv',
     screen: 'FLIPPER',

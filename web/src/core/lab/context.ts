@@ -3,7 +3,8 @@
  *
  * Everything the lab tools share, created once for the whole interface:
  * one bus, one companion, one command registry, one Flipper session, one
- * Bluetooth scanner, one Camera Sniffer, one lab session recorder, and the
+ * Bluetooth scanner, one Camera Sniffer, one list of what is plugged in
+ * (USB devices, controllers), one lab session recorder, and the
  * bridge that puts the Hardware Dog session on the bus. Screens, the TV
  * (docked, floating or detached) all receive this object; none creates
  * its own.
@@ -15,6 +16,7 @@ import { Inspections, type Inspection, type PhotoRecord } from '../camera/inspec
 import { CameraNet } from '../camera/net';
 import { FlipperLibrary, type LibraryEntry } from '../flipper/library';
 import { FlipperService } from '../flipper/service';
+import { PadWatch, UsbWatch } from '../usbid/watch';
 import { Companion } from './companion';
 import { DeviceBridge } from './device';
 import { LabBus } from './events';
@@ -34,6 +36,8 @@ export interface Lab {
   camera: { net: CameraNet; inspections: Inspections };
   /** The Hardware Dog session's link and operations, said on the bus. */
   device: DeviceBridge;
+  /** Devices Lab: USB devices picked in the browser, controllers. */
+  devices: { usb: UsbWatch; pads: PadWatch };
 }
 
 export async function createLab(app: string, reducedMotion: () => boolean): Promise<Lab> {
@@ -48,5 +52,5 @@ export async function createLab(app: string, reducedMotion: () => boolean): Prom
   void sessions.refresh().catch(() => {});
   const camera = { net: new CameraNet(bus, () => demoLanApi()), inspections: new Inspections(bus, await openLabStore<Inspection>('camera'), await openLabStore<PhotoRecord>('photos')) };
   void camera.inspections.restore();
-  return { bus, companion, registry, flipper, ble, sessions, camera, device: new DeviceBridge(bus) };
+  return { bus, companion, registry, flipper, ble, sessions, camera, device: new DeviceBridge(bus), devices: { usb: new UsbWatch(bus), pads: new PadWatch(bus) } };
 }

@@ -41,6 +41,7 @@ import { Tour } from './Tour';
 import { WhatsNew, preloadWhatsNew } from './WhatsNew';
 import { Boundary } from './components/Boundary';
 import type { CameraTool } from './camera/CameraSniffer';
+import type { DeviceTool } from './lab/DeviceLab';
 import { isNewScreen } from '../core/features';
 import { Tag } from './components/Tag';
 import { useClock, useSystem } from './hooks';
@@ -179,10 +180,12 @@ const LABS = {
   FLIPPER: lazyScreen('FLIPPER LAB', (url?: string): Promise<typeof import('./lab/FlipperLab')> => (url ? import(/* @vite-ignore */ url) : import('./lab/FlipperLab')), (m) => m.FlipperLab),
   BLE: lazyScreen('BLUETOOTH LAB', (url?: string): Promise<typeof import('./lab/BluetoothLab')> => (url ? import(/* @vite-ignore */ url) : import('./lab/BluetoothLab')), (m) => m.BluetoothLab),
   CAMERA: lazyScreen('CAMERA SNIFFER', (url?: string): Promise<typeof import('./camera/CameraSniffer')> => (url ? import(/* @vite-ignore */ url) : import('./camera/CameraSniffer')), (m) => m.CameraSniffer),
+  DEVICES: lazyScreen('DEVICES LAB', (url?: string): Promise<typeof import('./lab/DeviceLab')> => (url ? import(/* @vite-ignore */ url) : import('./lab/DeviceLab')), (m) => m.DeviceLab),
 };
 const FlipperLab = LABS.FLIPPER.Screen;
 const BluetoothLab = LABS.BLE.Screen;
 const CameraSniffer = LABS.CAMERA.Screen;
+const DeviceLab = LABS.DEVICES.Screen;
 
 /** A dialog above the screen (what's new, the tour, a poster full screen): the keyboard is its own. */
 const dialogOpen = () => document.querySelector('[role="dialog"][aria-modal="true"]:not(.palette)') !== null;
@@ -228,6 +231,7 @@ export function App({ archive, lab }: { archive: SessionArchive; lab: Lab }) {
   const [flipperTool, setFlipperTool] = useState<FlipperTool>('FILES');
   const [bleTool, setBleTool] = useState<BleTool>('SCAN');
   const [cameraTool, setCameraTool] = useState<CameraTool>('OVERVIEW');
+  const [deviceTool, setDeviceTool] = useState<DeviceTool>('USB');
   // What's new: shown every time the interface opens, after the intro.
   const [whatsNew, setWhatsNew] = useState(true);
   const reducedMotion = system.settings.reducedMotion || (typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -251,10 +255,13 @@ export function App({ archive, lab }: { archive: SessionArchive; lab: Lab }) {
         } else if (source === 'FLIPPER') {
           setScreen('FLIPPER');
           setFlipperTool('LOG');
+        } else if (source === 'DEVICES') {
+          setScreen('DEVICES');
+          setDeviceTool('LOG');
         } else setScreen('TRACE');
       }),
       lab.registry.register('lab.open', (args) => {
-        const to: Record<string, Screen> = { FLIPPER: 'FLIPPER', BLE: 'BLE', CAMERA: 'CAMERA', DEVICE: 'STATUS' };
+        const to: Record<string, Screen> = { FLIPPER: 'FLIPPER', BLE: 'BLE', CAMERA: 'CAMERA', DEVICES: 'DEVICES', DEVICE: 'STATUS' };
         const s = to[args?.['source'] ?? ''];
         if (s) setScreen(s);
       }),
@@ -629,7 +636,7 @@ export function App({ archive, lab }: { archive: SessionArchive; lab: Lab }) {
 
   // The companion follows the section: its decor, the tool that comes first, who lives in the TV.
   useEffect(() => {
-    const source = screen === 'FLIPPER' || screen === 'BLE' || screen === 'CAMERA' ? screen : 'DEVICE';
+    const source = screen === 'FLIPPER' || screen === 'BLE' || screen === 'CAMERA' || screen === 'DEVICES' ? screen : 'DEVICE';
     const noSerial = typeof navigator === 'undefined' || !('serial' in navigator);
     const unavailable = screen === 'SERIAL' && !session.transport && noSerial ? 'NO WEB SERIAL IN THIS BROWSER: CHROME, EDGE OR OPERA ON A COMPUTER, OR DOGD' : null;
     lab.companion.setFocus({ section: screen, source, profile: screen === 'FLIPPER' ? 'flipper' : 'hwdog', unavailable });
@@ -748,7 +755,7 @@ export function App({ archive, lab }: { archive: SessionArchive; lab: Lab }) {
     <Tag status="FAIL" label="LINK LOST" />
   ) : (
     // No device, a source gone quiet, or a link opening: never one ambiguous "OFFLINE".
-    <Tag status="UNKNOWN" label={system.link === 'OFFLINE' ? (session.transport ? 'DEVICE OFFLINE' : 'NO DEVICE') : system.link} />
+    <Tag status="UNKNOWN" label={system.link === 'OFFLINE' ? (session.transport ? 'DEVICE OFFLINE' : 'NO SOURCE') : system.link} />
   );
   /** Nothing connected, on STATUS: the home, in place of empty cards. */
   const home = session.transport === null && screen === 'STATUS';
@@ -820,11 +827,13 @@ export function App({ archive, lab }: { archive: SessionArchive; lab: Lab }) {
         return <BluetoothLab lab={lab} tool={bleTool} onTool={setBleTool} onSetup={() => navigate('SETUP')} />;
       case 'CAMERA':
         return <CameraSniffer lab={lab} placement={placement} reducedMotion={reducedMotion} tool={cameraTool} onTool={setCameraTool} />;
+      case 'DEVICES':
+        return <DeviceLab lab={lab} placement={placement} reducedMotion={reducedMotion} tool={deviceTool} onTool={setDeviceTool} onGo={navigate} />;
       case 'HELP':
         return <Help />;
     }
   })();
-  const labScreen = screen === 'FLIPPER' || screen === 'BLE' || screen === 'CAMERA';
+  const labScreen = screen === 'FLIPPER' || screen === 'BLE' || screen === 'CAMERA' || screen === 'DEVICES';
   /** A source is on: the instrument's screens have something to show. */
   const live = session.transport !== null;
   /** An instrument screen with nothing connected: it says where its data comes from. */
@@ -983,6 +992,7 @@ export function App({ archive, lab }: { archive: SessionArchive; lab: Lab }) {
             onPhone={() => navigate('SETUP')}
             onSource={(id) => {
               if (id === 'console') void openConsole();
+              else if (id === 'browser') navigate('DEVICES');
               else if (id === 'probe') void switchTransport('WEB SERIAL');
               else if (id === 'dogd') void (guide === 'NET' ? openNetwork() : switchTransport('DOGD'));
               else void switchTransport('SIMULATOR');
@@ -1003,6 +1013,16 @@ export function App({ archive, lab }: { archive: SessionArchive; lab: Lab }) {
             onDemo={() => void switchTransport('SIMULATOR')}
             onTour={startTour}
             onGo={(s) => navigate(s)}
+            onIdentify={() => {
+              // the chooser first, inside the click: the browser opens it only on a gesture
+              void lab.devices.usb.pick();
+              setDeviceTool('USB');
+              navigate('DEVICES');
+            }}
+            onControllers={() => {
+              setDeviceTool('CONTROLLERS');
+              navigate('DEVICES');
+            }}
             tv={<TvDocked companion={lab.companion} registry={lab.registry} placement={placement} reducedMotion={reducedMotion} />}
           >
             {/* A source that just failed is said before anything else. */}
