@@ -9,6 +9,14 @@ The interface runs in the browser. dogd is what lets it see this
 computer (its network, its USB devices) and Hardware Dog probes on serial
 or TCP. Everything stays on this machine: dogd listens on 127.0.0.1 only.
 
+> **No dogd release is published yet.** Until the first `dogd-v*` tag,
+> the one-command installer and the Releases page have nothing to give:
+> build it yourself ([BUILD IT YOURSELF](#build-it-yourself-any-system), one
+> `cargo build`). dogd reads the network on Linux, macOS and Windows; this
+> computer's USB devices and Bluetooth on Linux only. To identify a phone or
+> a controller plugged into any computer, nothing to install: the DEVICES
+> Lab, in Chrome, Edge or Opera.
+
 ---
 
 ## ONE COMMAND (Kali, Debian, Ubuntu, other Linux; amd64, arm64)

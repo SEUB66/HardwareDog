@@ -1,5 +1,5 @@
 import type { Capability } from './ble/capabilities';
-import type { DeviceCapability, Support } from './device';
+import type { DeviceCapability, DeviceInfo, Support } from './device';
 
 /**
  * HOW EACH LAB STARTS, HERE
@@ -94,6 +94,39 @@ export function flipperWays(device: readonly DeviceCapability[]): Way<FlipperWay
       ? { ...usb, state: 'YES', why: 'pick the Flipper in the browser’s port chooser (Web Serial)' }
       : { ...usb, state: 'NO', why: serial?.detail ?? 'no Web Serial in this browser', ...withInstead(serial?.instead) },
     { id: 'demo', name: 'DEMO FLIPPER', gives: 'a simulated Flipper: everything it shows is labeled DEMO', state: 'YES', why: 'on any browser, any device' },
+  ]);
+}
+
+// ---------------------------------------------------------------- devices
+
+export type UsbWayId = 'browser' | 'dogd';
+
+/**
+ * The Devices Lab's two ways to see USB devices: this browser (one device
+ * at a time, picked, identified, a phone in fastboot read) and dogd (every
+ * device of the computer, watched, on the USB screen; Linux only).
+ */
+export function usbWays(device: readonly DeviceCapability[], here: Pick<DeviceInfo, 'os' | 'form'>): Way<UsbWayId>[] {
+  const usb = cap(device, 'usb');
+  const dc = cap(device, 'dogd');
+  const browser = { id: 'browser' as const, name: 'THIS BROWSER', gives: 'what a device is: a phone and the mode it is in, a controller, a board; a phone in fastboot answers read-only questions' };
+  const dogd = { id: 'dogd' as const, name: 'DOGD', gives: 'every USB device of the computer, watched: plugs, unplugs, speed (the USB screen)' };
+  // dogd reads USB through Linux's sysfs: on this computer, its system decides; from a phone, the computer's.
+  const dogdYes: Way<UsbWayId> =
+    here.form !== 'computer'
+      ? { ...dogd, state: 'YES', why: `${dc?.detail ?? 'dogd answers'}; its USB devices when that computer runs Linux` }
+      : here.os === 'Linux'
+        ? { ...dogd, state: 'YES', why: dc?.detail ?? 'dogd answers' }
+        : { ...dogd, state: 'PARTIAL', why: `dogd answers, but it lists USB devices on Linux only (this computer runs ${here.os})`, instead: 'THIS BROWSER, above' };
+  return byHere([
+    usb?.state === 'YES' ? { ...browser, state: 'YES', why: 'pick the device in the browser’s chooser (WebUSB)' } : { ...browser, state: 'NO', why: usb?.detail ?? 'no WebUSB in this browser', ...withInstead(usb?.instead) },
+    !dc || dc.state === 'CHECKING'
+      ? { ...dogd, state: 'CHECKING', why: 'asking dogd…' }
+      : dc.state === 'YES'
+        ? dogdYes
+        : here.form === 'computer' && here.os !== 'Linux'
+          ? { ...dogd, state: 'NO', why: `dogd lists USB devices on Linux only (this computer runs ${here.os})`, instead: 'THIS BROWSER, above' }
+          : { ...dogd, state: dc.state, why: dc.detail, ...withInstead(dc.instead) },
   ]);
 }
 

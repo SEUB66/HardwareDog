@@ -14,7 +14,7 @@ export const TOUR: readonly TourStop[] = [
   {
     target: '.head',
     title: 'THE HEADER',
-    text: 'Which device you are reading (DEVICE), how it reaches you (VIA), how long the session has run and its id. On the right, the device link: ONLINE, LINK LOST, or NO DEVICE when nothing is connected. SIMULATOR in amber means the data is not from real hardware.',
+    text: 'Which device you are reading (DEVICE), how it reaches you (VIA), how long the session has run and its id. On the right, the device link: ONLINE, LINK LOST, or NO SOURCE when nothing is connected. SIMULATOR in amber means the data is not from real hardware.',
   },
   {
     target: '.home-tools',

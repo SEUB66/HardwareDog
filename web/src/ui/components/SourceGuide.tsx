@@ -13,6 +13,7 @@ import { Panel } from './Panel';
 import { Tag } from './Tag';
 
 const ACTION: Record<SourceId, string> = {
+  browser: 'IDENTIFY A DEVICE',
   console: 'OPEN THE CONSOLE',
   probe: 'CONNECT THE PROBE',
   dogd: 'CONNECT DOGD',

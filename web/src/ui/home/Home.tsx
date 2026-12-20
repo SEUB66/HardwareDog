@@ -14,6 +14,8 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Screen } from '../../core/commands';
 import { bluetoothApi } from '../../core/ble/webbt';
+import { gamepadApi } from '../../core/usbid/gamepad';
+import { webUsb } from '../../core/usbid/webusb';
 import { DOGD_HERE, UNPAIRED, dogdHealth } from '../../core/dogd';
 import { deviceInfo, type Support } from '../../core/device';
 import { PhonePair } from '../components/PhonePair';
@@ -42,6 +44,10 @@ interface HomeProps {
   onDemo: () => void;
   onTour: () => void;
   onGo: (s: Screen) => void;
+  /** The browser's USB chooser, then the Devices Lab: called from the click (the browser wants a gesture). */
+  onIdentify: () => void;
+  /** The Devices Lab's controllers. */
+  onControllers: () => void;
   /** A fault to show first (a source that failed). */
   children?: ComponentChildren;
   /** The companion's TV, in its place on the home. */
@@ -127,8 +133,8 @@ function dogdLine(dogd: DogdState, host: string | null, phone: boolean, version:
       if (host) return fr ? `dogd sur ${host} ne répond pas : ordinateur en veille, ou dogd arrêté.` : `dogd at ${host} does not answer: the computer sleeps, or dogd stopped.`;
       if (phone) return fr ? 'dogd tourne sur un ordinateur : ce téléphone l’utilise par le Wi-Fi.' : 'dogd runs on a computer: this phone uses it over the Wi-Fi.';
       return fr
-        ? 'dogd ne répond pas sur cet ordinateur : lancez « dogd serve --source host » (docs/DOGD.md).'
-        : 'dogd does not answer on this computer: start “dogd serve --source host” (docs/DOGD.md).';
+        ? 'dogd ne répond pas sur cet ordinateur. Aucun téléchargement n’est encore publié : il se compile depuis le code (docs/INSTALL.md), puis « dogd serve --source host ».'
+        : 'dogd does not answer on this computer. No download is published yet: it builds from source (docs/INSTALL.md), then “dogd serve --source host”.';
   }
 }
 
@@ -197,12 +203,14 @@ function ToolCard({ icon, title, text, can, children, tone = 'cyan', lang }: Car
   );
 }
 
-export function Home({ lang, reducedMotion, sessions, onConsole, onNetwork, onProbe, onDogd, onOpen, onDemo, onTour, onGo, children, tv }: HomeProps) {
+export function Home({ lang, reducedMotion, sessions, onConsole, onNetwork, onProbe, onDogd, onOpen, onDemo, onTour, onGo, onIdentify, onControllers, children, tv }: HomeProps) {
   const file = useRef<HTMLInputElement>(null);
   const [dogd, dogdVersion, askDogd] = useDogd();
   const online = useOnline();
   const serial = webSerialSupported();
   const bluetooth = bluetoothApi() !== null;
+  const usb = webUsb() !== null;
+  const pads = gamepadApi() !== null && (typeof isSecureContext === 'undefined' || isSecureContext);
   const fr = lang === 'fr';
   // A phone or a tablet: dogd is on a computer, reached over the Wi-Fi (or this page came from it).
   const phone = deviceInfo(navigator).form !== 'computer';
@@ -232,8 +240,8 @@ export function Home({ lang, reducedMotion, sessions, onConsole, onNetwork, onPr
 
         <ul class="home-states" aria-label={fr ? 'États' : 'States'}>
           <li class="home-state">
-            <span class="home-state-k">{fr ? 'APPAREIL' : 'DEVICE'}</span>
-            <span class="home-state-v unknown">{fr ? 'aucun connecté' : 'none connected'}</span>
+            <span class="home-state-k">INSTRUMENT</span>
+            <span class="home-state-v unknown">{fr ? 'aucune source branchée' : 'no source connected'}</span>
           </li>
           <li class="home-state">
             <span class="home-state-k">DOGD</span>
@@ -266,6 +274,31 @@ export function Home({ lang, reducedMotion, sessions, onConsole, onNetwork, onPr
         <div class="tool-grid">
           <ToolCard
             lang={lang}
+            icon="DEVICES"
+            title={fr ? 'IDENTIFIER UN APPAREIL' : 'IDENTIFY A DEVICE'}
+            text={
+              fr
+                ? 'Branchez un téléphone, une manette, une carte : il dit ce qu’il est et dans quel mode. Un téléphone en fastboot donne son modèle et l’état de son verrou, en lecture seule.'
+                : 'Plug in a phone, a controller, a board: it says what it is and which mode it is in. A phone in fastboot gives its model and lock state, read only.'
+            }
+            can={
+              usb
+                ? { ok: true, text: fr ? 'WebUSB disponible : choisissez l’appareil dans la liste du navigateur. Manettes aussi.' : 'WebUSB available: pick the device in the browser’s list. Controllers too.' }
+                : pads
+                  ? { ok: null, text: fr ? 'Manettes : oui. USB : il faut Chrome, Edge ou Opera sur un ordinateur (ou Android).' : 'Controllers: yes. USB: it needs Chrome, Edge or Opera on a computer (or Android).' }
+                  : { ok: false, text: fr ? 'Ni WebUSB ni manettes sur cette page : il faut un navigateur récent, en https.' : 'No WebUSB and no controllers on this page: it needs a current browser, over https.' }
+            }
+          >
+            <button class="btn primary" onClick={onIdentify} disabled={!usb}>
+              {fr ? 'CHOISIR UN APPAREIL USB' : 'PICK A USB DEVICE'}
+            </button>
+            <button class="btn" onClick={onControllers} disabled={!pads}>
+              {fr ? 'MANETTES' : 'CONTROLLERS'}
+            </button>
+          </ToolCard>
+
+          <ToolCard
+            lang={lang}
             icon="SERIAL"
             tone="pink"
             title="SERIAL CONSOLE"
@@ -292,11 +325,11 @@ export function Home({ lang, reducedMotion, sessions, onConsole, onNetwork, onPr
             text={
               phone || host
                 ? fr
-                  ? 'Le réseau de votre ordinateur (lien, DHCP, passerelle, DNS, Internet) et ses périphériques USB, par son dogd.'
-                  : 'Your computer’s network (link, DHCP, gateway, DNS, Internet) and its USB devices, through its dogd.'
+                  ? 'Le réseau de votre ordinateur (lien, DHCP, passerelle, DNS, Internet) et ses périphériques USB (sous Linux), par son dogd.'
+                  : 'Your computer’s network (link, DHCP, gateway, DNS, Internet) and its USB devices (on Linux), through its dogd.'
                 : fr
-                  ? 'Le réseau de cet ordinateur (lien, DHCP, passerelle, DNS, Internet) et ses périphériques USB, par dogd.'
-                  : 'This computer’s network (link, DHCP, gateway, DNS, Internet) and its USB devices, through dogd.'
+                  ? 'Le réseau de cet ordinateur (lien, DHCP, passerelle, DNS, Internet) et ses périphériques USB (sous Linux), par dogd.'
+                  : 'This computer’s network (link, DHCP, gateway, DNS, Internet) and its USB devices (on Linux), through dogd.'
             }
             can={{
               ok: dogd === 'running' ? true : dogd === 'absent' || dogd === 'unpaired' ? (phone && !host ? null : false) : null,

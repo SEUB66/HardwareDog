@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { deviceCapabilities, deviceInfo, type DeviceFunctions } from '../src/core/device';
 
 const nav = (userAgent: string, extra: Partial<Navigator & { userAgentData: unknown }> = {}) => ({ userAgent, maxTouchPoints: 0, ...extra }) as unknown as Navigator;
-const all: DeviceFunctions = { serial: true, bluetooth: true, bluetoothScan: false, camera: true, serviceWorker: true, indexedDb: true, persisted: false, installPrompt: false, documentPip: true, dogd: 'absent', dogdHere: null };
-const none: DeviceFunctions = { serial: false, bluetooth: false, bluetoothScan: false, camera: true, serviceWorker: true, indexedDb: true, persisted: null, installPrompt: false, documentPip: false, dogd: 'absent', dogdHere: null };
+const all: DeviceFunctions = { usb: true, gamepad: true, serial: true, bluetooth: true, bluetoothScan: false, camera: true, serviceWorker: true, indexedDb: true, persisted: false, installPrompt: false, documentPip: true, dogd: 'absent', dogdHere: null };
+const none: DeviceFunctions = { usb: false, gamepad: true, serial: false, bluetooth: false, bluetoothScan: false, camera: true, serviceWorker: true, indexedDb: true, persisted: null, installPrompt: false, documentPip: false, dogd: 'absent', dogdHere: null };
 
 describe('what works on this device (core/device.ts)', () => {
   it('names the browser, the system and the kind of device', () => {

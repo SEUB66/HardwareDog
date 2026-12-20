@@ -107,6 +107,11 @@ export function suggest(e: LabEvent, lang: Lang): Suggestion | null {
   if (e.type === 'op.end' && e.params?.['outcome'] === 'stopped') return null;
   if (e.type === 'op.end' && (e.code === 'CANCELLED' || e.code === 'ABORTED' || e.params?.['outcome'] === 'cancelled') && e.source !== 'CAMERA')
     return say('cancelled', { ...e, severity: 'INFO' }, lang);
+  if (e.source === 'DEVICES') {
+    // its messages already say what to do (core/usbid/webusb.ts): no BLE or serial wording on its codes
+    if (e.type === 'op.end' && e.severity === 'FAIL') return say('op.failed', { ...e, params: { ...e.params, what: e.message } }, lang, [details(lang)]);
+    return null;
+  }
   if (e.source === 'CAMERA') {
     const key = e.params?.['say'];
     if (typeof key === 'string' && TEXT[key]) return say(key, { ...e, severity: e.severity === 'FAIL' ? 'FAIL' : 'INFO' }, lang);

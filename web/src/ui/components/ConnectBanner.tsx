@@ -6,7 +6,7 @@ export function ConnectStrip({ onChoose, onDemo }: { onChoose: () => void; onDem
   return (
     <div class="connect-strip" role="status">
       <span class="dot" aria-hidden="true" />
-      <b>NO DEVICE</b>
+      <b>NO SOURCE</b>
       <span class="dim">nothing is measured</span>
       <span class="spacer" />
       <button class="btn" onClick={onChoose}>

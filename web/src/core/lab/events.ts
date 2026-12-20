@@ -22,9 +22,10 @@
  * Where an event comes from. DEVICE is the Hardware Dog session itself
  * (the board on the probe, its serial console, dogd's sources): the app
  * says on the bus what its own link and operations do, so the companion
- * follows them like any lab tool's.
+ * follows them like any lab tool's. DEVICES is the Devices Lab: the USB
+ * devices and controllers this browser was shown, what each one is.
  */
-export const LAB_SOURCES = ['FLIPPER', 'BLE', 'CAMERA', 'USER', 'LAB', 'DEVICE'] as const;
+export const LAB_SOURCES = ['FLIPPER', 'BLE', 'CAMERA', 'USER', 'LAB', 'DEVICE', 'DEVICES'] as const;
 export type LabSource = (typeof LAB_SOURCES)[number];
 
 export type LabSeverity = 'INFO' | 'PASS' | 'WARN' | 'FAIL';

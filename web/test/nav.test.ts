@@ -18,7 +18,7 @@ describe('the menu', () => {
   it('gives a phone four buttons that show something', () => {
     // nothing connected: no empty instrument screen in the bar
     const idle = phoneBar(false, false);
-    expect(idle).toHaveLength(4);
+    expect(idle).toEqual(['STATUS', 'DEVICES', 'CAMERA', 'SETUP']);
     for (const s of idle) expect(NEEDS_SOURCE).not.toContain(s);
     // a probe: the spec's phone set (DESIGN_SPEC 32)
     expect(phoneBar(true, true)).toEqual(['STATUS', 'TRACE', 'POWER', 'PROBE']);

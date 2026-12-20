@@ -529,7 +529,7 @@ groups, every section always in the same place (`web/src/ui/nav.ts`):
 ```text
 STATUS                         HOME while nothing is connected
 INSTRUMENT  needs a source     TRACE POWER USB SERIAL BUS NET (dimmed until one is on)
-LABS                           BLE CAMERA FLIPPER (they work on their own)
+LABS                           DEVICES BLE CAMERA FLIPPER (they work on their own)
 TOOLS                          PROBE REPORT SETUP
 ```
 
@@ -1143,8 +1143,9 @@ It should not attempt to squeeze the entire desktop instrument panel into
 
 **Revision.** The phone bar follows what is on: with a source, STATUS,
 TRACE, POWER (NET for a source with no power: this computer through dogd),
-PROBE; with none, HOME, CAMERA, BLE, SETUP, the screens that show something
-without one. MORE opens the rest, in the menu's groups. The home puts what
+PROBE; with none, HOME, DEVICES, CAMERA, SETUP, the screens that show
+something without one on any phone (controllers and photos work on an
+iPhone too; SETUP holds the pairing). MORE opens the rest, in the menu's groups. The home puts what
 can be done first: the words, the tools (those that work on this phone
 before the others), then the states, the banners and the TV. A phone uses
 the computer's dogd over the Wi-Fi ([`DOGD.md`](DOGD.md), PHONE).
@@ -1154,6 +1155,18 @@ and the session strip (a tablet keeps the TV on top). The Bluetooth scan
 reads one advertiser per block (name and RSSI, presence, id, first and last
 seen, data) instead of a ten-column table scrolled sideways; the Camera
 Sniffer's tools are rows, not a squeezed table.
+
+**Revision (owner: "four phones, PS5 controllers, nothing detected").** A
+plugged device must say what it is without dogd and without a probe. The
+DEVICES Lab does it in the browser (`web/src/core/usbid/`): WebUSB lists the
+USB devices (Chrome, Edge, Opera, on computers and Android), each one a card
+(what it is, from its ids and the functions it offers; HOW WE KNOW, one clue
+per line; what to do next), a phone in fastboot answers `getvar` questions
+and nothing else (read only: no flash, no erase, no reboot); the Gamepad API
+shows controllers in every browser, buttons and sticks live. The home's
+first card is IDENTIFY A DEVICE; the USB screen's guide offers THIS BROWSER.
+The home's state row says INSTRUMENT, no source connected: not "device:
+none", which read as "your phone was not detected".
 
 ---
 
