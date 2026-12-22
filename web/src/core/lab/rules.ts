@@ -35,7 +35,7 @@ const TEXT: Record<string, Text> = {
   'rpc.other': { en: 'The Flipper answered with an error.', fr: 'Le Flipper a répondu par une erreur.' },
   'file.invalid': { en: 'This file could not be read as a known format.', fr: 'Ce fichier n’a pas pu être lu dans un format connu.' },
   'copy.done': { en: 'Copied to this computer: {name}.', fr: 'Copié sur cet ordinateur : {name}.' },
-  'ble.unsupported': { en: 'Web Bluetooth is not available here. dogd can scan on Linux.', fr: 'Web Bluetooth n’est pas disponible ici. dogd peut scanner sous Linux.' },
+  'ble.unsupported': { en: 'Web Bluetooth is not available here. dogd can scan, on Windows, macOS and Linux.', fr: 'Web Bluetooth n’est pas disponible ici. dogd peut scanner, sous Windows, macOS et Linux.' },
   'ble.noadapter': { en: 'No Bluetooth adapter found.', fr: 'Aucun adaptateur Bluetooth trouvé.' },
   'ble.denied': { en: 'Bluetooth permission was refused.', fr: 'Permission Bluetooth refusée.' },
   'ble.gattlost': { en: 'The BLE device disconnected. Nothing will be resent on its own.', fr: 'L’appareil BLE s’est déconnecté. Rien ne sera renvoyé tout seul.' },

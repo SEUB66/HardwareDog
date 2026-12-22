@@ -422,6 +422,12 @@ describe('the hosted headers let the tools work (netlify.toml)', () => {
     expect(header('Content-Security-Policy')).toMatch(/img-src [^;]*\bblob:/);
   });
 
+  it('the DEVICES Lab can open the USB chooser, as the Serial Console opens its port chooser', () => {
+    // usb=() made every pick fail with a SecurityError on hardwaredog.org.
+    expect(header('Permissions-Policy')).toMatch(/(^|, )usb=\(self\)/);
+    expect(header('Permissions-Policy')).toMatch(/(^|, )serial=\(self\)/);
+  });
+
   it('nothing else is opened up: scripts and styles from the site only, no microphone or location', () => {
     const csp = header('Content-Security-Policy');
     expect(csp).toMatch(/script-src 'self';/);

@@ -121,6 +121,7 @@ pub fn parse_ip_addr_json(text: &str) -> Vec<Iface> {
 /// route up, not the default route): interface, network, prefix. The
 /// fallback when iproute2 is not installed; the local address then comes
 /// from the kernel (a connected UDP socket, nothing sent).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub fn parse_proc_route(text: &str) -> Vec<(String, Ipv4Addr, u8)> {
     let mut out = Vec::new();
     for line in text.lines().skip(1) {
@@ -202,6 +203,110 @@ pub fn parse_proc_arp(text: &str) -> Vec<Neighbor> {
         });
     }
     out
+}
+
+/// Windows `arp -a` and macOS `arp -an`: the same table, in their words.
+///
+/// Windows prints one block per interface, headed by its address
+/// ("Interface: 192.168.1.10 --- 0x5"; "Interface :" in French,
+/// "Schnittstelle:" in German), then "address  MAC  type" lines. Only the
+/// address and the MAC are read: they are written the same in every
+/// language, the headings and the type are not. The entry's device is the
+/// interface's address.
+///
+/// macOS prints "? (192.168.1.1) at a4:2b:b0:1:2:3 on en0 ifscope
+/// [ethernet]", octets without their leading zero, "(incomplete)" for an
+/// address that did not answer. The device is the interface's name.
+///
+/// Broadcast and multicast entries (ff:ff..., 01:00:5e...) are the system's
+/// own, not hosts: left out.
+pub fn parse_arp_a(text: &str) -> Vec<Neighbor> {
+    let mut out = Vec::new();
+    let mut block: Option<String> = None;
+    for line in text.lines() {
+        let f: Vec<&str> = line.split_whitespace().collect();
+        if line.contains(" --- 0x") {
+            block = f
+                .iter()
+                .find(|t| t.parse::<Ipv4Addr>().is_ok())
+                .map(|t| t.to_string());
+            continue;
+        }
+        // macOS
+        if let (Some(ip), Some(at)) = (
+            f.get(1)
+                .and_then(|t| t.strip_prefix('(')?.strip_suffix(')'))
+                .and_then(|t| t.parse::<Ipv4Addr>().ok()),
+            f.iter().position(|t| *t == "at"),
+        ) {
+            let mac = f.get(at + 1).and_then(|m| arp_mac(m));
+            let device = f
+                .iter()
+                .position(|t| *t == "on")
+                .and_then(|i| f.get(i + 1))
+                .map_or_else(String::new, |d| d.to_string());
+            push_host(&mut out, ip, mac, device);
+            continue;
+        }
+        // Windows
+        let (Some(device), Some(ip), Some(mac)) = (
+            block.as_ref(),
+            f.first().and_then(|t| t.parse::<Ipv4Addr>().ok()),
+            f.get(1),
+        ) else {
+            continue;
+        };
+        push_host(&mut out, ip, arp_mac(mac), device.clone());
+    }
+    out
+}
+
+fn push_host(out: &mut Vec<Neighbor>, ip: Ipv4Addr, mac: Option<String>, device: String) {
+    let group = mac
+        .as_deref()
+        .and_then(|m| u8::from_str_radix(m.get(0..2)?, 16).ok())
+        .is_some_and(|b| b & 0x01 != 0);
+    if group || ip.is_multicast() || ip.is_broadcast() {
+        return;
+    }
+    out.push(Neighbor {
+        ip,
+        complete: mac.is_some(),
+        mac,
+        device,
+    });
+}
+
+/// A MAC as `arp` prints it: "a4-2b-b0-01-02-03", or "a4:2b:b0:1:2:3"
+/// (macOS drops leading zeros). None: incomplete, or all zeros.
+fn arp_mac(s: &str) -> Option<String> {
+    let parts: Vec<&str> = s.split([':', '-']).collect();
+    if parts.len() != 6
+        || parts
+            .iter()
+            .any(|p| p.is_empty() || p.len() > 2 || !p.chars().all(|c| c.is_ascii_hexdigit()))
+    {
+        return None;
+    }
+    let mac = parts
+        .iter()
+        .map(|p| format!("{:0>2}", p.to_ascii_lowercase()))
+        .collect::<Vec<_>>()
+        .join(":");
+    (mac != "00:00:00:00:00:00").then_some(mac)
+}
+
+/// An interface as Windows or macOS lists it (scan.rs, if-addrs).
+#[cfg_attr(not(any(target_os = "windows", target_os = "macos")), allow(dead_code))]
+pub fn iface(name: &str, address: Ipv4Addr, prefix: u8, up: bool) -> Iface {
+    Iface {
+        name: name.to_string(),
+        address,
+        prefix: prefix.min(32),
+        up,
+        private: is_private(address),
+        loopback: address.is_loopback(),
+    }
 }
 
 /// "AA-BB-CC-DD-EE-FF", "aabb.ccdd.eeff"... to "aa:bb:cc:dd:ee:ff".

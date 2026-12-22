@@ -228,6 +228,8 @@
   font-size: 14px;
   line-height: 1.45;
   color: var(--text-dim);
+  /* a command to copy (dogd's download) is one long word: it wraps, inside the card */
+  overflow-wrap: anywhere;
 }
 .tool-can.ok .tool-can-mark {
   color: var(--green);

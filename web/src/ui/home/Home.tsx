@@ -18,6 +18,7 @@ import { gamepadApi } from '../../core/usbid/gamepad';
 import { webUsb } from '../../core/usbid/webusb';
 import { DOGD_HERE, UNPAIRED, dogdHealth } from '../../core/dogd';
 import { deviceInfo, type Support } from '../../core/device';
+import { dogdGet } from '../../core/getdogd';
 import { PhonePair } from '../components/PhonePair';
 import type { Lang } from '../../core/lab/rules';
 import { webSerialSupported } from '../../core/webserial';
@@ -116,7 +117,7 @@ function dogdChip(dogd: DogdState, host: string | null, phone: boolean, lang: La
 }
 
 /** dogd in one sentence, for the network tool: where it runs and what to do. */
-function dogdLine(dogd: DogdState, host: string | null, phone: boolean, version: string | null, lang: Lang): string {
+function dogdLine(dogd: DogdState, host: string | null, phone: boolean, version: string | null, os: string, lang: Lang): string {
   const fr = lang === 'fr';
   const v = version ? ` (v${version})` : '';
   switch (dogd) {
@@ -132,9 +133,7 @@ function dogdLine(dogd: DogdState, host: string | null, phone: boolean, version:
     case 'absent':
       if (host) return fr ? `dogd sur ${host} ne répond pas : ordinateur en veille, ou dogd arrêté.` : `dogd at ${host} does not answer: the computer sleeps, or dogd stopped.`;
       if (phone) return fr ? 'dogd tourne sur un ordinateur : ce téléphone l’utilise par le Wi-Fi.' : 'dogd runs on a computer: this phone uses it over the Wi-Fi.';
-      return fr
-        ? 'dogd ne répond pas sur cet ordinateur. Aucun téléchargement n’est encore publié : il se compile depuis le code (docs/INSTALL.md), puis « dogd serve --source host ».'
-        : 'dogd does not answer on this computer. No download is published yet: it builds from source (docs/INSTALL.md), then “dogd serve --source host”.';
+      return `${fr ? 'dogd ne répond pas sur cet ordinateur.' : 'dogd does not answer on this computer.'} ${dogdGet(os).how[lang]}`;
   }
 }
 
@@ -213,7 +212,9 @@ export function Home({ lang, reducedMotion, sessions, onConsole, onNetwork, onPr
   const pads = gamepadApi() !== null && (typeof isSecureContext === 'undefined' || isSecureContext);
   const fr = lang === 'fr';
   // A phone or a tablet: dogd is on a computer, reached over the Wi-Fi (or this page came from it).
-  const phone = deviceInfo(navigator).form !== 'computer';
+  const here = deviceInfo(navigator);
+  const phone = here.form !== 'computer';
+  const get = dogdGet(here.os);
   const host = DOGD_HERE ? location.hostname : null;
   const demoBtn = (
     <button class="btn demo-btn" onClick={onDemo}>
@@ -221,7 +222,7 @@ export function Home({ lang, reducedMotion, sessions, onConsole, onNetwork, onPr
     </button>
   );
   const serialNo = fr ? 'Web Serial absent ici : il faut Chrome ou Edge sur un ordinateur.' : 'No Web Serial here: it needs Chrome or Edge on a computer.';
-  const dogdText = dogdLine(dogd, host, phone, dogdVersion, lang);
+  const dogdText = dogdLine(dogd, host, phone, dogdVersion, here.os, lang);
 
   return (
     <div class="home">
@@ -325,11 +326,11 @@ export function Home({ lang, reducedMotion, sessions, onConsole, onNetwork, onPr
             text={
               phone || host
                 ? fr
-                  ? 'Le réseau de votre ordinateur (lien, DHCP, passerelle, DNS, Internet) et ses périphériques USB (sous Linux), par son dogd.'
-                  : 'Your computer’s network (link, DHCP, gateway, DNS, Internet) and its USB devices (on Linux), through its dogd.'
+                  ? 'Le réseau de votre ordinateur (lien, DHCP, passerelle, DNS, Internet) et ses périphériques USB, par son dogd.'
+                  : 'Your computer’s network (link, DHCP, gateway, DNS, Internet) and its USB devices, through its dogd.'
                 : fr
-                  ? 'Le réseau de cet ordinateur (lien, DHCP, passerelle, DNS, Internet) et ses périphériques USB (sous Linux), par dogd.'
-                  : 'This computer’s network (link, DHCP, gateway, DNS, Internet) and its USB devices (on Linux), through dogd.'
+                  ? 'Le réseau de cet ordinateur (lien, DHCP, passerelle, DNS, Internet) et ses périphériques USB, par dogd (Windows, macOS, Linux).'
+                  : 'This computer’s network (link, DHCP, gateway, DNS, Internet) and its USB devices, through dogd (Windows, macOS, Linux).'
             }
             can={{
               ok: dogd === 'running' ? true : dogd === 'absent' || dogd === 'unpaired' ? (phone && !host ? null : false) : null,
@@ -337,7 +338,13 @@ export function Home({ lang, reducedMotion, sessions, onConsole, onNetwork, onPr
               text: dogdText,
             }}
           >
-            <button class="btn primary" onClick={onNetwork} disabled={dogd !== 'running'}>
+            {dogd === 'absent' && !phone && !host && (
+              // No dogd on this computer: the download for its system comes first.
+              <a class="btn primary" href={get.url} rel="noopener">
+                {fr ? `TÉLÉCHARGER DOGD · ${get.system}` : `DOWNLOAD DOGD · ${get.system}`}
+              </a>
+            )}
+            <button class={dogd === 'absent' && !phone && !host ? 'btn' : 'btn primary'} onClick={onNetwork} disabled={dogd !== 'running'}>
               {phone || host ? (fr ? 'SURVEILLER L’ORDINATEUR' : 'WATCH THE COMPUTER') : fr ? 'SURVEILLER CET ORDINATEUR' : 'WATCH THIS COMPUTER'}
             </button>
             {dogd === 'absent' && demoBtn}
@@ -362,8 +369,8 @@ export function Home({ lang, reducedMotion, sessions, onConsole, onNetwork, onPr
                   : 'Web Bluetooth available; the demo too.'
                 : dogd === 'running'
                   ? fr
-                    ? 'Pas de Web Bluetooth ici ; scan par dogd possible (Linux) ; démo.'
-                    : 'No Web Bluetooth here; dogd can scan (Linux); demo.'
+                    ? 'Pas de Web Bluetooth ici ; dogd scanne pour lui ; démo.'
+                    : 'No Web Bluetooth here; dogd scans instead; demo.'
                   : fr
                     ? 'Pas de Web Bluetooth ici (Chrome ou Edge) : la démo marche partout.'
                     : 'No Web Bluetooth here (Chrome or Edge): the demo works anywhere.',

@@ -308,6 +308,10 @@ describe('WebUSB', () => {
     expect(explainUsbError(new UsbStepError('claim', named('NetworkError', 'Unable to claim interface.')), 'windows')).toMatch(/WinUSB/);
     expect(explainUsbError(new UsbStepError('claim', named('NetworkError')), 'mac')).toMatch(/close adb, fastboot/);
     expect(explainUsbError(new UsbStepError('open', named('SecurityError', 'Access denied.')), 'linux')).toMatch(/udev/);
+    // The host's header, not the device: never sent to a driver or a udev rule.
+    const policy = explainUsbError(named('SecurityError', 'Failed to execute \'requestDevice\' on \'USB\': Access to the feature "usb" is disallowed by permissions policy.'), 'windows', 'pick');
+    expect(policy).toMatch(/Permissions-Policy/);
+    expect(policy).not.toMatch(/driver|udev/);
     expect(explainUsbError(new FastbootError('no answer', 'timeout'), 'linux')).toMatch(/stopped answering/);
     expect(platformOf('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131')).toBe('windows');
     expect(platformOf('Mozilla/5.0 (Linux; Android 14; moto g) Chrome/131 Mobile')).toBe('android');
@@ -434,22 +438,27 @@ describe('THIS DEVICE: USB and controllers', () => {
     expect(lan['gamepad']).toMatchObject({ state: 'NO', detail: expect.stringMatching(/https/) });
   });
 
-  it('dogd absent: no download promised, and where its USB works', () => {
+  it('dogd absent: the download for this system, and what to do with it', () => {
     const win = deviceCapabilities(deviceInfo(nav(WIN)), fns()).find((c) => c.id === 'dogd')!;
-    expect(win.instead).toMatch(/no download is published yet/);
-    expect(win.instead).not.toMatch(/packages for/);
-    expect(win.detail).toMatch(/Linux/);
+    expect(win.state).toBe('NO');
+    expect(win.instead).toMatch(/double-click/);
+    expect(win.instead).not.toMatch(/no download|build it|Linux/);
+    const linux = deviceCapabilities(deviceInfo(nav(LINUX)), fns()).find((c) => c.id === 'dogd')!;
+    expect(linux.instead).toMatch(/hardwaredog\.org\/install/);
   });
 
-  it('the Devices Lab’s ways: dogd lists USB on Linux only', () => {
+  it('the Devices Lab’s ways: dogd lists USB on Windows and Linux alike', () => {
     const dogdUp = (ua: string) => deviceCapabilities(deviceInfo(nav(ua)), fns({ dogd: 'running' }));
-    const onWin = usbWays(dogdUp(WIN), deviceInfo(nav(WIN)));
-    expect(onWin.map((w) => [w.id, w.state])).toEqual([
-      ['browser', 'YES'],
-      ['dogd', 'PARTIAL'],
-    ]);
-    expect(onWin[1]!.why).toMatch(/Linux only \(this computer runs Windows\)/);
-    expect(usbWays(dogdUp(LINUX), deviceInfo(nav(LINUX))).find((w) => w.id === 'dogd')!.state).toBe('YES');
+    for (const ua of [WIN, LINUX]) {
+      expect(usbWays(dogdUp(ua), deviceInfo(nav(ua))).map((w) => [w.id, w.state])).toEqual([
+        ['browser', 'YES'],
+        ['dogd', 'YES'],
+      ]);
+    }
+    // Not running on Windows: how to get it, never "Linux only".
+    const absent = usbWays(deviceCapabilities(deviceInfo(nav(WIN)), fns()), deviceInfo(nav(WIN))).find((w) => w.id === 'dogd')!;
+    expect(absent.state).toBe('NO');
+    expect(absent.instead).toMatch(/double-click/);
     const noUsb = usbWays(deviceCapabilities(deviceInfo(nav(IPHONE)), fns({ usb: false })), deviceInfo(nav(IPHONE)));
     expect(noUsb.find((w) => w.id === 'browser')!.state).toBe('NO');
   });

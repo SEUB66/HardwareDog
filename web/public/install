@@ -240,7 +240,7 @@ HELP
     esac
     local tag="dogd-v$version" asset
     if [ "$user_mode" = 1 ]; then
-      asset="dogd-$version-linux-$arch.tar.gz"
+      asset="dogd-linux-$arch.tar.gz"
     else
       asset="hwdog-dogd_${version}_${arch}.deb"
     fi
@@ -301,8 +301,8 @@ HELP
   printf '\n  %s╔══════════════════════════════════════════════════════════════════╗%s\n' "$PK" "$R"
   printf '  %s║%s  %sTHE DOG IS IN.%s %-49s%s║%s\n' "$PK" "$R" "$B$GR" "$R" "" "$PK" "$R"
   printf '  %s╚══════════════════════════════════════════════════════════════════╝%s\n\n' "$PK" "$R"
-  printf '  %s1%s  start it        %sdogd serve --source host%s\n' "$AM$B" "$R" "$CY" "$R"
-  printf '  %s2%s  open            %s%s%s  →  START HERE → THIS COMPUTER\n' "$AM$B" "$R" "$CY" "$SITE" "$R"
+  printf '  %s1%s  start it        %sdogd%s  (the interface opens in your browser)\n' "$AM$B" "$R" "$CY" "$R"
+  printf '  %s2%s  or open         %shttp://127.0.0.1:4782/%s while it runs, or %s\n' "$AM$B" "$R" "$CY" "$R" "$SITE"
   if [ "$user_mode" = 0 ]; then
     printf '  %s3%s  with my session %ssystemctl --user enable --now dogd%s\n' "$AM$B" "$R" "$CY" "$R"
   fi

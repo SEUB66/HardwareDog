@@ -1,8 +1,16 @@
 name: release
 
-# A tag dogd-vX.Y.Z publishes dogd for Kali, Debian and Ubuntu: one .deb
-# per architecture, the bare binaries, and SHA256SUMS. Built on Ubuntu
-# 22.04 (glibc 2.35), so the packages run there and on anything newer.
+# A tag dogd-vX.Y.Z publishes dogd, and SHA256SUMS:
+#   Kali, Debian, Ubuntu  one .deb per architecture, and the bare binary.
+#                         Built on Ubuntu 22.04 (glibc 2.35): runs there
+#                         and on anything newer.
+#   Windows               dogd-windows.exe alone, and dogd-windows.zip with
+#                         a phone launcher and a README (packaging/portable).
+#   macOS                 dogd-macos.tar.gz, one binary for Apple silicon
+#                         and Intel.
+# The Linux bare binary, Windows and macOS files keep their names from one
+# release to the next: releases/latest/download/NAME is the newest, the
+# link the interface gives.
 #
 # Only a commit already on main is published, and only after its tests pass
 # here. Actions are pinned by commit (a moved tag runs nothing new in the job
@@ -82,16 +90,57 @@ jobs:
           kill "$pid"
           sudo apt-get remove -y hwdog-dogd
       - name: bare binary
-        run: |
-          v="${GITHUB_REF_NAME#dogd-v}"
-          tar -C dogd/target/release -czf "dist/dogd-${v}-linux-${{ matrix.arch }}.tar.gz" dogd
+        run: tar -C dogd/target/release -czf "dist/dogd-linux-${{ matrix.arch }}.tar.gz" dogd
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: dogd-${{ matrix.arch }}
           path: dist/*
 
+  # Windows and macOS: what a person downloads and double-clicks, built,
+  # unpacked and started on the system it is for (packaging/portable).
+  desktop:
+    needs: test
+    strategy:
+      fail-fast: true
+      matrix:
+        runner: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: the tag is the version in Cargo.toml
+        shell: bash
+        run: |
+          want="dogd-v$(sed -n 's/^version = "\(.*\)"/\1/p' dogd/Cargo.toml | head -1)"
+          [ "$GITHUB_REF_NAME" = "$want" ] || { echo "tag $GITHUB_REF_NAME, Cargo.toml says $want"; exit 1; }
+      - name: lint
+        working-directory: dogd
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: unit tests
+        working-directory: dogd
+        run: cargo test --locked
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: interface
+        working-directory: web
+        run: npm ci && npm run build && npm run build:dogd
+      - name: build and package
+        shell: bash
+        env:
+          DOGD_UI: ${{ github.workspace }}/web/dist-dogd
+        run: packaging/portable/build.sh
+      - name: unpacked and started, as a person does
+        shell: bash
+        run: packaging/portable/check-download.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: dogd-${{ runner.os }}
+          path: dist/*
+
   publish:
-    needs: package
+    needs: [package, desktop]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -116,15 +165,28 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cat > notes.md <<'NOTES'
-          dogd, the Hardware Dog local daemon, for Kali, Debian and Ubuntu (amd64, arm64).
+          dogd, the Hardware Dog local daemon: it lets the interface see this computer (the USB devices plugged in, Bluetooth LE devices around, the local network, serial ports, its own network). Local first: no account, no cloud, no telemetry.
+
+          **Windows 10 and 11:** download `dogd-windows.exe` and double-click it. Windows may say "Windows protected your PC": click More info, then Run anyway. The interface opens in your browser; closing dogd's window stops it. For a phone on the same Wi-Fi: `dogd-windows.zip`, then `dogd-phone.cmd` in it.
+
+          **macOS 11 and later (Apple silicon and Intel):** in Terminal,
+
+          ```sh
+          curl -fsSL https://github.com/SEUB66/HardwareDog/releases/latest/download/dogd-macos.tar.gz | tar xz && ./dogd-macos/dogd
+          ```
+
+          Downloaded with a browser instead (`dogd-macos.tar.gz`): dogd is not notarized, so in its folder run `xattr -d com.apple.quarantine dogd` once, then `./dogd`.
+
+          **Kali, Debian, Ubuntu (amd64, arm64):** `curl --proto '=https' --tlsv1.2 -fsSL https://hardwaredog.org/install | bash`, or:
 
           ```sh
           sha256sum --check --ignore-missing SHA256SUMS
-          gh attestation verify hwdog-dogd_*_amd64.deb --repo SEUB66/HardwareDog   # optional: who built it, from which commit
           sudo apt install ./hwdog-dogd_*_amd64.deb
-          dogd serve --source host
+          dogd
           ```
 
-          Then in the interface: START HERE -> THIS COMPUTER. docs/INSTALL.md says the rest.
+          Other Linux: `dogd-linux-amd64.tar.gz` or `dogd-linux-arm64.tar.gz`, the binary alone.
+
+          Every file is in SHA256SUMS, and `gh attestation verify FILE --repo SEUB66/HardwareDog` says which workflow, commit and tag built it. docs/INSTALL.md says the rest.
           NOTES
           gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --notes-file notes.md

@@ -2,3 +2,10 @@
 # Never converted, whatever core.autocrlf / core.eol says (Windows): a
 # checkout with CRLF is a MODIFIED recording.
 *.hdlog -text
+
+# Scripts bash runs, Git Bash on Windows included: LF, or bash reads a \r
+# at the end of every line. The Windows download's own files are made CRLF
+# when packaged (packaging/portable/package.sh), from these LF sources.
+*.sh text eol=lf
+*.command text eol=lf
+packaging/portable/** text eol=lf

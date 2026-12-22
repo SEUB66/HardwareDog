@@ -21,7 +21,8 @@ TEMPORARY_ERROR      it should work; it failed now: retry
 ## SOURCES
 
 ```text
-DOGD             BlueZ discovery through the local daemon (Linux): every
+DOGD             discovery through the local daemon (BlueZ on Linux; the
+                 system's own stack on Windows and macOS): every
                  advertiser, with its address and address type. The default
                  scanner where it runs. (dogd/src/ble, docs/DOGD.md)
 WEB BLUETOOTH    requestLEScan where the browser has it (experimental, behind
@@ -38,8 +39,8 @@ counts on a given machine):
 ```text
 SYSTEM            WEB BLUETOOTH GATT       WEB BLUETOOTH SCAN   DOGD SCAN
 Linux             behind a flag, partial   behind a flag        yes (BlueZ)
-Windows 10/11     Chromium browsers        behind a flag        not yet
-macOS             Chromium browsers        behind a flag        not yet
+Windows 10/11     Chromium browsers        behind a flag        yes
+macOS             Chromium browsers        behind a flag        yes (allow Terminal)
 Android           Chrome                   behind a flag        no dogd
 ChromeOS          Chrome                   behind a flag        no dogd
 iOS / iPadOS      no                       no                   no dogd

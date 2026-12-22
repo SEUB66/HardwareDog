@@ -33,9 +33,43 @@ pub async fn interfaces() -> Option<Vec<Iface>> {
             .ok()
             .map(|t| parse::parse_ip_addr_json(&t));
     }
-    if !cfg!(target_os = "linux") {
-        return None;
+    #[cfg(target_os = "linux")]
+    {
+        linux_interfaces().await
     }
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    {
+        os_interfaces().await
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
+    {
+        None
+    }
+}
+
+/// Windows and macOS: the system's own list (GetAdaptersAddresses,
+/// getifaddrs), names as the person knows them ("Wi-Fi", "en0").
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+async fn os_interfaces() -> Option<Vec<Iface>> {
+    let list = tokio::task::spawn_blocking(if_addrs::get_if_addrs)
+        .await
+        .ok()?
+        .ok()?;
+    Some(
+        list.iter()
+            .filter_map(|i| match &i.addr {
+                if_addrs::IfAddr::V4(a) => {
+                    Some(parse::iface(&i.name, a.ip, a.prefixlen, i.is_oper_up()))
+                }
+                _ => None,
+            })
+            .collect(),
+    )
+}
+
+/// Linux: iproute2, or the routes in /proc when it is not installed.
+#[cfg(target_os = "linux")]
+async fn linux_interfaces() -> Option<Vec<Iface>> {
     let ip = tokio::time::timeout(
         Duration::from_secs(3),
         tokio::process::Command::new("ip")
@@ -74,6 +108,7 @@ pub async fn interfaces() -> Option<Vec<Iface>> {
 
 /// The address this computer would use to reach `to`: a connected UDP
 /// socket, never written to. No packet leaves.
+#[cfg(target_os = "linux")]
 fn local_address(to: Ipv4Addr) -> Option<Ipv4Addr> {
     let s = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
     s.connect(SocketAddr::from((to, 9))).ok()?;
@@ -105,7 +140,7 @@ pub async fn run(
 
     if on("neighbors") {
         me.update(|s| s.step = Some("neighbors".into()));
-        let n = neighbors(&me, &iface, &mut hosts);
+        let n = neighbors(&me, &iface, &mut hosts).await;
         counts.insert("neighbors", n);
     }
     if on("mdns") {
@@ -137,27 +172,65 @@ pub async fn run(
     ))
 }
 
-/// Step 1: the kernel's neighbor table. Nothing is sent.
-fn neighbors(me: &LanScanner, iface: &Iface, hosts: &mut BTreeSet<Ipv4Addr>) -> usize {
-    let path = std::env::var_os("HWDOG_LAN_ARP")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| "/proc/net/arp".into());
-    let Ok(text) = std::fs::read_to_string(&path) else {
-        let mut o = obs("note", "neighbors", iface);
-        o.fields.insert(
-            "note".into(),
-            format!("{} could not be read", path.display()),
-        );
-        me.push(o);
-        return 0;
+/// The system's neighbor table, as text and as entries: /proc/net/arp on
+/// Linux, `arp -a` on Windows, `arp -an` on macOS. HWDOG_LAN_ARP names a
+/// file holding either form (tests, demos). Err: what could not be read.
+async fn neighbor_table() -> Result<(String, Vec<parse::Neighbor>), String> {
+    let parse = |text: String| {
+        let found = if text.starts_with("IP address") {
+            parse::parse_proc_arp(&text)
+        } else {
+            parse::parse_arp_a(&text)
+        };
+        (text, found)
     };
+    if let Some(p) = std::env::var_os("HWDOG_LAN_ARP") {
+        let path = std::path::PathBuf::from(p);
+        return std::fs::read_to_string(&path)
+            .map(parse)
+            .map_err(|_| format!("{} could not be read", path.display()));
+    }
+    let (cmd, args): (&str, &[&str]) = if cfg!(target_os = "windows") {
+        ("arp", &["-a"])
+    } else if cfg!(target_os = "macos") {
+        ("arp", &["-an"])
+    } else {
+        return std::fs::read_to_string("/proc/net/arp")
+            .map(parse)
+            .map_err(|_| "/proc/net/arp could not be read".into());
+    };
+    let out = tokio::time::timeout(
+        Duration::from_secs(3),
+        tokio::process::Command::new(cmd)
+            .args(args)
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await;
+    match out {
+        Ok(Ok(o)) if o.status.success() => {
+            Ok(parse(String::from_utf8_lossy(&o.stdout).into_owned()))
+        }
+        _ => Err(format!("`{cmd} {}` did not answer", args.join(" "))),
+    }
+}
+
+/// Step 1: the system's neighbor table. Nothing is sent.
+async fn neighbors(me: &LanScanner, iface: &Iface, hosts: &mut BTreeSet<Ipv4Addr>) -> usize {
+    let (text, table) = match neighbor_table().await {
+        Ok(t) => t,
+        Err(why) => {
+            let mut o = obs("note", "neighbors", iface);
+            o.fields.insert("note".into(), why);
+            me.push(o);
+            return 0;
+        }
+    };
+    // Linux and macOS name the interface; Windows gives its address.
+    let mine = |d: &str| d == iface.name || d == iface.address.to_string();
     let mut n = 0;
-    for nb in parse::parse_proc_arp(&text) {
-        if nb.device != iface.name
-            || !nb.complete
-            || !iface.contains(nb.ip)
-            || nb.ip == iface.address
-        {
+    for nb in table {
+        if !mine(&nb.device) || !nb.complete || !iface.contains(nb.ip) || nb.ip == iface.address {
             continue;
         }
         hosts.insert(nb.ip);
@@ -175,10 +248,12 @@ fn neighbors(me: &LanScanner, iface: &Iface, hosts: &mut BTreeSet<Ipv4Addr>) -> 
             }
         }
         o.mac = nb.mac;
+        let ip = nb.ip.to_string();
+        let bracketed = format!("({ip})");
         o.raw = text
             .lines()
-            .find(|l| l.starts_with(&format!("{} ", nb.ip)))
-            .map(parse::clip);
+            .find(|l| l.split_whitespace().any(|t| t == ip || t == bracketed))
+            .map(|l| parse::clip(l.trim()));
         me.push(o);
         n += 1;
     }

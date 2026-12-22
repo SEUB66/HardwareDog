@@ -78,7 +78,8 @@ I want one instrument that can help answer a very simple question:
                          the demo device, not yet on a real Flipper
                          (docs/FLIPPER_LAB.md)
 [ .. ] BLUETOOTH LAB     our own BLE scanner, inspector, GATT; dogd scans on
-                         Linux (BlueZ); tested in simulation (docs/BLUETOOTH_LAB.md)
+                         Linux, Windows and macOS; tested in simulation
+                         (docs/BLUETOOTH_LAB.md)
 [ .. ] CAMERA SNIFFER    clues of cameras: local network (dogd), Bluetooth, USB,
                          offline catalog, guided inspection, local report;
                          parsers and demo tested, no real camera yet
@@ -98,9 +99,9 @@ landing page (official branding, project laws, light/dark theme),
 `diagnostic.html` opens the local diagnostic interface. It opens NOT CONNECTED
 and measures nothing until you choose a source: the SERIAL CONSOLE of any
 board (no probe needed: an Arduino, an ESP32, a USB-UART adapter;
-docs/CONSOLE.md), this computer, its network and (on Linux) its USB devices
-(`dogd --source host`, no probe needed; docs/DOGD.md; no dogd release is
-published yet: build it, docs/INSTALL.md), a Hardware Dog probe over Web Serial or dogd, a recorded
+docs/CONSOLE.md), this computer, its network and its USB devices (`dogd`,
+no probe needed: a double-click on Windows; docs/INSTALL.md, docs/DOGD.md),
+a Hardware Dog probe over Web Serial or dogd, a recorded
 `.hdlog`, or DEMO MODE (the simulator, only when you ask for it; a link can
 ask with `?demo` or `?scenario=HD-T004`).
 They use bundled assets and fonts; the landing page has no account,

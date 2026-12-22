@@ -2,9 +2,16 @@
 //! lists them. Reading only: no device is opened, claimed or written to.
 //!
 //! Linux, from sysfs (/sys/bus/usb/devices): every value the HDP frame
-//! needs is there, the speed the device enumerated at included. Other
-//! systems do not list it in a form dogd reads yet: there, the host device
-//! does not declare `usb`, and says so.
+//! needs is there, the speed the device enumerated at included.
+//!
+//! Windows and macOS, from the system's own list (usb_os.rs, through
+//! nusb): the same ids, names, speed, class and interfaces. Two values are
+//! not listed there without opening the device, and dogd opens none: how
+//! it is powered and what it may draw (None: not said).
+
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+#[path = "usb_os.rs"]
+mod os;
 
 use std::path::Path;
 
@@ -170,19 +177,112 @@ pub fn scan_sysfs(root: &Path) -> Vec<UsbDevice> {
     out
 }
 
-/// This computer's USB devices. None: this system is not read yet, or it
+/// What Windows or macOS says about one device (usb_os.rs): the facts
+/// sysfs gives on Linux, read through the system instead.
+// Linux reads sysfs: the Windows and macOS path is built and tested there too.
+#[cfg_attr(not(any(target_os = "windows", target_os = "macos")), allow(dead_code))]
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct OsDevice {
+    /// Where it is plugged in, named as on Linux (`os_port`).
+    pub port: String,
+    pub vid: u16,
+    pub pid: u16,
+    pub manufacturer: Option<String>,
+    pub product: Option<String>,
+    pub serial: Option<String>,
+    /// bDeviceClass: 00 leaves the class to the interfaces.
+    pub class: u8,
+    pub speed: Option<&'static str>,
+    /// (bInterfaceNumber, bInterfaceClass) of the active configuration.
+    pub interfaces: Vec<(u8, u8)>,
+}
+
+/// The buses as dogd numbers them: every bus the system names (its host
+/// controllers, the empty ones included, so that a bus gaining its first
+/// device renumbers no other), sorted. Bus N is the Nth, from 1.
+#[cfg_attr(not(any(target_os = "windows", target_os = "macos")), allow(dead_code))]
+pub fn bus_names<'a>(buses: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+    let mut names: Vec<String> = buses.into_iter().map(str::to_string).collect();
+    names.sort_unstable();
+    names.dedup();
+    names
+}
+
+/// A port written as Linux writes it: "BUS-P.P", the port numbers from
+/// the root hub down ("2-3.1": port 1 of the hub in port 3, bus 2).
+#[cfg_attr(not(any(target_os = "windows", target_os = "macos")), allow(dead_code))]
+pub fn os_port(names: &[String], bus: &str, chain: &[u8]) -> String {
+    let n = names.iter().position(|b| b == bus).map_or(0, |i| i + 1);
+    if chain.is_empty() {
+        return format!("{n}-0");
+    }
+    let chain: Vec<String> = chain.iter().map(u8::to_string).collect();
+    format!("{n}-{}", chain.join("."))
+}
+
+/// A string as a device gives it: trimmed, None when empty.
+#[cfg_attr(not(any(target_os = "windows", target_os = "macos")), allow(dead_code))]
+pub fn clean(s: Option<&str>) -> Option<String> {
+    s.map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+}
+
+/// The devices as the HDP frames carry them, in port order. The class is
+/// the device's, or its first interface's when it leaves it to them.
+#[cfg_attr(not(any(target_os = "windows", target_os = "macos")), allow(dead_code))]
+pub fn from_os(devices: Vec<OsDevice>) -> Vec<UsbDevice> {
+    let mut out: Vec<UsbDevice> = devices
+        .into_iter()
+        .map(|d| {
+            let mut ifaces = d.interfaces;
+            ifaces.sort_unstable();
+            ifaces.dedup_by_key(|(n, _)| *n);
+            let class = if d.class == 0 {
+                ifaces.first().map_or(0, |(_, c)| *c)
+            } else {
+                d.class
+            };
+            UsbDevice {
+                port: d.port,
+                vid: d.vid,
+                pid: d.pid,
+                manufacturer: clean(d.manufacturer.as_deref()),
+                product: clean(d.product.as_deref()),
+                serial: clean(d.serial.as_deref()),
+                speed: d.speed,
+                cls: class_name(class),
+                power: None,
+                max_ma: None,
+                interfaces: ifaces.into_iter().map(|(_, c)| class_name(c)).collect(),
+            }
+        })
+        .collect();
+    out.sort_by(|a, b| a.port.cmp(&b.port));
+    out
+}
+
+/// This computer's USB devices. None: this system cannot be read, or it
 /// has no USB bus (a container, a virtual machine without one).
 ///
-/// HWDOG_USB_SYSFS points at another sysfs tree: for tests and demos, a
-/// tree of files that looks like /sys/bus/usb/devices.
+/// HWDOG_USB_SYSFS points at another sysfs tree, on any system: for tests
+/// and demos, a tree of files that looks like /sys/bus/usb/devices.
 pub fn scan() -> Option<Vec<UsbDevice>> {
-    if !cfg!(target_os = "linux") {
-        return None;
+    if let Some(root) = std::env::var_os("HWDOG_USB_SYSFS") {
+        let root = std::path::PathBuf::from(root);
+        return root.is_dir().then(|| scan_sysfs(&root));
     }
-    let root = std::env::var_os("HWDOG_USB_SYSFS")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| "/sys/bus/usb/devices".into());
-    root.is_dir().then(|| scan_sysfs(&root))
+    #[cfg(target_os = "linux")]
+    {
+        let root = Path::new("/sys/bus/usb/devices");
+        root.is_dir().then(|| scan_sysfs(root))
+    }
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    {
+        os::scan()
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
+    {
+        None
+    }
 }
 
 /// Which device is followed: the first one matching, by id and, when
@@ -379,5 +479,75 @@ mod tests {
         assert_eq!(speed_name("?"), None);
         assert_eq!(class_name(0x08), "MSC");
         assert_eq!(class_name(0x42), "0x42");
+    }
+
+    fn os_dev(names: &[String], bus: &str, chain: &[u8], vid: u16, pid: u16) -> OsDevice {
+        OsDevice {
+            port: os_port(names, bus, chain),
+            vid,
+            pid,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn windows_and_macos_devices_read_like_linux_ones() {
+        // Two controllers, as Windows names them; the second has no device.
+        let a = "PCIROOT(0)#PCI(1400)#USBROOT(0)";
+        let b = "PCIROOT(0)#PCI(0D00)#USBROOT(0)";
+        let names = bus_names([a, b, a]);
+        // "PCI(0D00)" sorts before "PCI(1400)": bus 1 is the empty one.
+        assert_eq!(names, [b, a]);
+        let mut phone = os_dev(&names, a, &[2], 0x22b8, 0x2e81);
+        phone.manufacturer = Some(" motorola ".into());
+        phone.product = Some("moto g".into());
+        phone.serial = Some("ZY22".into());
+        phone.speed = Some("HIGH");
+        // Interfaces arrive in any order; the class is the interfaces'.
+        phone.interfaces = vec![(1, 0xff), (0, 0x06)];
+        let mut pad = os_dev(&names, a, &[3, 1], 0x054c, 0x0ce6);
+        pad.interfaces = vec![(3, 0x03), (0, 0x01), (1, 0x01), (2, 0x01)];
+        pad.manufacturer = Some("".into());
+        let hub = OsDevice {
+            class: 0x09,
+            ..os_dev(&names, a, &[3], 0x05e3, 0x0610)
+        };
+        let list = from_os(vec![pad, phone, hub]);
+        let ports: Vec<&str> = list.iter().map(|d| d.port.as_str()).collect();
+        assert_eq!(ports, ["2-2", "2-3", "2-3.1"]);
+        let phone = &list[0];
+        assert_eq!(phone.id(), "22B8:2E81");
+        assert_eq!(phone.name(), "motorola moto g");
+        assert_eq!(phone.serial.as_deref(), Some("ZY22"));
+        assert_eq!(phone.speed, Some("HIGH"));
+        assert_eq!(phone.cls, "IMAGE");
+        assert_eq!(phone.interfaces, ["IMAGE", "VENDOR"]);
+        // Not listed without opening the device: said as not said.
+        assert_eq!((phone.power, phone.max_ma), (None, None));
+        assert!(list[1].is_hub());
+        let pad = &list[2];
+        assert_eq!(pad.cls, "AUDIO");
+        assert_eq!(pad.interfaces, ["AUDIO", "AUDIO", "AUDIO", "HID"]);
+        assert_eq!(pad.manufacturer, None);
+        assert_eq!(pad.name(), "054C:0CE6");
+        assert_eq!(os_port(&names, a, &[]), "2-0");
+        assert_eq!(os_port(&names, "elsewhere", &[1]), "0-1");
+    }
+
+    #[test]
+    fn a_bus_gaining_its_first_device_renumbers_no_other() {
+        // macOS names buses by the top byte of the location id.
+        let names = bus_names(["02", "01"]);
+        let before = from_os(vec![os_dev(&names, "02", &[1], 1, 1)]);
+        let after = from_os(vec![
+            os_dev(&names, "02", &[1], 1, 1),
+            os_dev(&names, "01", &[4], 2, 2),
+        ]);
+        assert_eq!(before[0].port, "2-1");
+        let ports: Vec<&str> = after.iter().map(|d| d.port.as_str()).collect();
+        assert_eq!(ports, ["1-4", "2-1"]);
+        // Same device, same port: no unplug and plug back on the timeline.
+        let (came, went) = diff(&before, &after);
+        assert_eq!((came.len(), went.len()), (1, 0));
     }
 }

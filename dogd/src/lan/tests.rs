@@ -309,3 +309,79 @@ fn connected_routes_are_read_when_iproute2_is_missing() {
     // 192.0.2.0/24 is a documentation network, not RFC 1918: a scan would be refused
     assert!(!is_private("192.0.2.10".parse().unwrap()));
 }
+
+#[test]
+fn windows_arp_tables_read_in_any_language() {
+    // English, then French: only addresses and MACs are read.
+    let text = "\r\n\
+Interface: 192.168.1.10 --- 0x5\r\n\
+  Internet Address      Physical Address      Type\r\n\
+  192.168.1.1           a4-2b-b0-01-02-03     dynamic   \r\n\
+  192.168.1.23          00-00-00-00-00-00     invalid   \r\n\
+  192.168.1.255         ff-ff-ff-ff-ff-ff     static    \r\n\
+  224.0.0.22            01-00-5e-00-00-16     static    \r\n\
+\r\n\
+Interface : 10.0.0.5 --- 0x11\r\n\
+  Adresse Internet      Adresse physique      Type\r\n\
+  10.0.0.1              3c-84-6a-aa-bb-cc     dynamique \r\n";
+    let n = parse_arp_a(text);
+    assert_eq!(n.len(), 3);
+    assert_eq!(n[0].ip.to_string(), "192.168.1.1");
+    assert_eq!(n[0].mac.as_deref(), Some("a4:2b:b0:01:02:03"));
+    assert_eq!(n[0].device, "192.168.1.10");
+    assert!(n[0].complete);
+    // An entry that never answered is kept, incomplete.
+    assert_eq!((n[1].mac.as_deref(), n[1].complete), (None, false));
+    assert_eq!(n[2].device, "10.0.0.5");
+    assert_eq!(n[2].mac.as_deref(), Some("3c:84:6a:aa:bb:cc"));
+}
+
+#[test]
+fn macos_arp_tables_read_with_their_short_octets() {
+    let text = "? (192.168.1.1) at a4:2b:b0:1:2:3 on en0 ifscope [ethernet]\n\
+? (192.168.1.40) at (incomplete) on en0 ifscope [ethernet]\n\
+? (192.168.1.255) at ff:ff:ff:ff:ff:ff on en0 ifscope [ethernet]\n\
+mdns.mcast.net (224.0.0.251) at 1:0:5e:0:0:fb on en0 ifscope permanent [ethernet]\n\
+? (169.254.12.7) at 6:1a:2b:3c:4d:5e on en5 [ethernet]\n";
+    let n = parse_arp_a(text);
+    let seen: Vec<(String, Option<&str>, &str, bool)> = n
+        .iter()
+        .map(|x| {
+            (
+                x.ip.to_string(),
+                x.mac.as_deref(),
+                x.device.as_str(),
+                x.complete,
+            )
+        })
+        .collect();
+    assert_eq!(
+        seen,
+        vec![
+            ("192.168.1.1".into(), Some("a4:2b:b0:01:02:03"), "en0", true),
+            ("192.168.1.40".into(), None, "en0", false),
+            (
+                "169.254.12.7".into(),
+                Some("06:1a:2b:3c:4d:5e"),
+                "en5",
+                true
+            ),
+        ]
+    );
+}
+
+#[test]
+fn windows_and_macos_interfaces_say_what_a_scan_may_target() {
+    let wifi = iface("Wi-Fi", "192.168.1.10".parse().unwrap(), 24, true);
+    assert!(wifi.private && !wifi.loopback);
+    assert_eq!(refuse(&wifi), None);
+    let lo = iface(
+        "Loopback Pseudo-Interface 1",
+        "127.0.0.1".parse().unwrap(),
+        8,
+        true,
+    );
+    assert!(lo.loopback);
+    assert!(refuse(&lo).is_some());
+    assert_eq!(iface("x", "10.0.0.1".parse().unwrap(), 40, true).prefix, 32);
+}

@@ -16,6 +16,7 @@
  */
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const dist = process.argv[2] ?? 'dist';
 const out = process.argv[3] ?? 'dist-dogd';
@@ -53,7 +54,9 @@ export function closure(root = dist) {
   return [...taken].sort();
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// Run as a script. Compared as URLs: on Windows the
+// path is D:\..., the URL file:///D:/...
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const files = closure();
   rmSync(out, { recursive: true, force: true });
   let bytes = 0;

@@ -24,8 +24,8 @@ describe('what works on this device (core/device.ts)', () => {
     const off = Object.fromEntries(deviceCapabilities(d, { ...all, bluetooth: false }).map((x) => [x.id, x]));
     expect(off['bluetooth']!.detail).toMatch(/chrome:\/\/flags/);
     expect(off['bluetooth']!.instead).toMatch(/dogd on this computer/);
-    expect(c['bluetooth']!.instead).toMatch(/dogd on Linux/);
-    expect(c['dogd']!.instead).toMatch(/dogd serve --source host/);
+    expect(c['bluetooth']!.instead).toMatch(/dogd on this computer/);
+    expect(c['dogd']!.instead).toMatch(/hardwaredog\.org\/install/);
     expect(c['storage']!.state).toBe('PARTIAL');
     expect(c['demo']!.state).toBe('YES');
   });

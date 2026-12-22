@@ -75,6 +75,8 @@ pub struct Config {
     /// With --listen-lan: the token a client on another machine must show
     /// (Authorization: Bearer, or ?token= for a WebSocket). Made at start.
     pub lan_token: Option<String>,
+    /// --open: once listening, the interface opens in the browser.
+    pub open: bool,
 }
 
 /// A new LAN access token: 128 random bits, hex.
@@ -101,7 +103,10 @@ pub const USAGE: &str = "\
 HW DOG / DOGD — local Hardware Dog daemon
 
 USAGE
-  dogd [serve] [options]      run the daemon
+  dogd                        this computer as the source, and the
+                              interface opened in the browser: what a
+                              double-click starts (serve --source host --open)
+  dogd serve [options]        run the daemon
   dogd status [--port N]      ask a running dogd how it is
   dogd devices [--identify]   what is plugged in, and who it is (read only);
                               --identify sends one HDP hello per port
@@ -135,7 +140,9 @@ OPTIONS (serve)
   --allow-origin URL          a browser origin allowed to connect (repeatable)
   --no-site-origin            refuse https://hardwaredog.org too (allowed by
                               default: the interface dogd was installed from)
-  --data DIR                  sessions and index (default ~/.local/share/hwdog)
+  --data DIR                  sessions and index (default ~/.local/share/hwdog,
+                              %APPDATA%\\hwdog on Windows)
+  --open                      open the interface in the browser once ready
 
 LOCAL FIRST. NO ACCOUNT. NO CLOUD. NO TELEMETRY.";
 
@@ -149,6 +156,7 @@ pub fn parse_serve(args: &[String]) -> Result<Config, String> {
     let mut data_dir = default_data_dir();
     let mut allow_origins = Vec::new();
     let mut site_origin = true;
+    let mut open = false;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         let mut value = |name: &str| {
@@ -200,6 +208,7 @@ pub fn parse_serve(args: &[String]) -> Result<Config, String> {
             "--listen-lan" => lan = true,
             "--allow-origin" => allow_origins.push(parse_origin(&value("--allow-origin")?)?),
             "--no-site-origin" => site_origin = false,
+            "--open" => open = true,
             "--data" => data_dir = PathBuf::from(value("--data")?),
             other => return Err(format!("unknown option {other}\n\n{USAGE}")),
         }
@@ -245,6 +254,7 @@ pub fn parse_serve(args: &[String]) -> Result<Config, String> {
         allow_origins,
         site_origin,
         lan_token: None,
+        open,
     })
 }
 
@@ -344,6 +354,20 @@ mod tests {
 
     fn args(s: &str) -> Vec<String> {
         s.split_whitespace().map(String::from).collect()
+    }
+
+    #[test]
+    fn a_double_click_shows_this_computer_locally_in_the_browser() {
+        let (cmd, rest) = crate::BARE.split_first().unwrap();
+        assert_eq!(*cmd, "serve");
+        let rest: Vec<String> = rest.iter().map(|a| a.to_string()).collect();
+        let c = parse_serve(&rest).unwrap();
+        assert!(matches!(c.links.as_slice(), [l] if matches!(l.source, Source::Host)));
+        assert!(c.open);
+        // Never on the network unless asked: a phone needs --listen-lan.
+        assert!(!c.lan);
+        assert_eq!(c.listen.to_string(), "127.0.0.1:4782");
+        assert!(!parse_serve(&[]).unwrap().open);
     }
 
     #[test]

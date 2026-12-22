@@ -10,21 +10,40 @@
 //! and stops when it asks, or when dogd stops. Nothing is sent to any
 //! device: discovery listens; dogd connects to nothing.
 //!
-//! Linux only (BlueZ over the system D-Bus, pure Rust). Elsewhere the
-//! status says `unsupported`, and the interface says why.
+//! Linux: BlueZ over the system D-Bus, in pure Rust (bluez.rs). Windows
+//! and macOS: the system's own stack, WinRT's advertisement watcher and
+//! CoreBluetooth (btle.rs). Elsewhere the status says `unsupported`, and
+//! the interface says why.
 
-// The ring, the clock and the hex helpers feed the BlueZ backend: off Linux
-// they exist (the API and its tests are the same everywhere) but go unused.
-#![cfg_attr(not(target_os = "linux"), allow(dead_code))]
+// The ring, the clock and the hex helpers feed a backend: on a system with
+// none they exist (the API and its tests are the same everywhere) but go
+// unused.
+#![cfg_attr(
+    not(any(target_os = "linux", target_os = "windows", target_os = "macos")),
+    allow(dead_code)
+)]
 
 #[cfg(target_os = "linux")]
 mod bluez;
+#[cfg(target_os = "linux")]
+use bluez as backend;
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+mod btle;
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+use btle as backend;
+
+/// The systems dogd scans Bluetooth on.
+const SUPPORTED: bool = cfg!(any(
+    target_os = "linux",
+    target_os = "windows",
+    target_os = "macos"
+));
 
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// Reports kept for the interface to read. Older ones fall off, and a
 /// reader that was too slow is told how many it missed.
@@ -32,7 +51,7 @@ pub const RING: usize = 4096;
 /// Reports returned by one read.
 pub const PAGE: usize = 1000;
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Observation {
     pub seq: u64,
     /// dogd's monotonic clock, ms since it started.
@@ -40,12 +59,15 @@ pub struct Observation {
     /// This computer's wall clock, ms since 1970.
     pub wall_ms: u64,
     pub adapter: String,
+    /// The Bluetooth address. macOS shows programs no address: there, the
+    /// identifier macOS gives the device (a UUID, stable on that computer).
     pub address: String,
-    /// "public" or "random", as BlueZ reports it.
+    /// "public" or "random", as the system reports it (not on macOS).
     pub address_type: Option<String>,
     /// Name from the advertisement (BlueZ `Name`).
     pub name: Option<String>,
-    /// The name BlueZ keeps for people (`Alias`): may be a cache or the address.
+    /// The name BlueZ keeps for people (`Alias`): may be a cache or the
+    /// address. Linux only.
     pub alias: Option<String>,
     pub rssi: Option<i16>,
     pub tx_power: Option<i16>,
@@ -147,13 +169,13 @@ pub fn wall_ms() -> u64 {
 
 impl BleScanner {
     pub fn new() -> Arc<Self> {
-        let initial = if cfg!(target_os = "linux") {
+        let initial = if SUPPORTED {
             Status::new("ready", None, "not checked yet")
         } else {
             Status::new(
                 "unsupported",
                 None,
-                "dogd scans Bluetooth on Linux (BlueZ) only for now",
+                "dogd scans Bluetooth on Linux, Windows and macOS",
             )
         };
         Arc::new(BleScanner {
@@ -174,6 +196,12 @@ impl BleScanner {
         *self.status.lock().unwrap() = s;
     }
 
+    /// The status as last set, without asking the system again.
+    #[cfg_attr(not(any(target_os = "windows", target_os = "macos")), allow(dead_code))]
+    pub fn last_status(&self) -> Status {
+        self.status.lock().unwrap().clone()
+    }
+
     pub fn push(&self, mut o: Observation) {
         o.mono_ms = self.mono_ms();
         o.wall_ms = wall_ms();
@@ -190,7 +218,7 @@ impl BleScanner {
 
     /// The status, checked against the system when idle (at most every 5 s).
     pub async fn status(&self) -> Status {
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
         if !self.scanning() {
             let stale = self
                 .probed
@@ -198,9 +226,15 @@ impl BleScanner {
                 .unwrap()
                 .is_none_or(|t| t.elapsed() > Duration::from_secs(5));
             if stale {
-                let s = tokio::time::timeout(Duration::from_secs(3), bluez::probe())
+                let s = tokio::time::timeout(Duration::from_secs(3), backend::probe())
                     .await
-                    .unwrap_or_else(|_| Status::new("error", None, "BlueZ did not answer in 3 s"));
+                    .unwrap_or_else(|_| {
+                        Status::new(
+                            "error",
+                            None,
+                            format!("{} did not answer in 3 s", backend::STACK),
+                        )
+                    });
                 *self.probed.lock().unwrap() = Some(Instant::now());
                 self.set_status(s);
             }
@@ -210,7 +244,7 @@ impl BleScanner {
 
     /// Start discovery. A start while scanning starts nothing new.
     pub async fn start(self: &Arc<Self>) -> Status {
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
         {
             if self.scanning() {
                 return self.status.lock().unwrap().clone();
@@ -230,13 +264,17 @@ impl BleScanner {
             *self.stop.lock().unwrap() = Some(stop_tx);
             let me = self.clone();
             let task = tokio::spawn(async move {
-                bluez::run(me.clone(), stop_rx, ready_tx).await;
+                backend::run(me.clone(), stop_rx, ready_tx).await;
                 me.stop.lock().unwrap().take();
             });
             *self.task.lock().unwrap() = Some(task);
             let s = match tokio::time::timeout(Duration::from_secs(5), ready_rx).await {
                 Ok(Ok(s)) => s,
-                _ => Status::new("error", None, "BlueZ did not start discovery in 5 s"),
+                _ => Status::new(
+                    "error",
+                    None,
+                    format!("{} did not start discovery in 5 s", backend::STACK),
+                ),
             };
             if s.state != "scanning" {
                 self.stop.lock().unwrap().take();
@@ -245,7 +283,7 @@ impl BleScanner {
             *self.probed.lock().unwrap() = Some(Instant::now());
             s
         }
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
         {
             self.status.lock().unwrap().clone()
         }
@@ -268,9 +306,71 @@ impl BleScanner {
     }
 }
 
+/// `dogd ble-helper probe|scan`: the macOS Bluetooth helper (btle.rs).
+/// Not for people; elsewhere it does nothing.
+pub async fn helper_main(args: &[String]) -> i32 {
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    {
+        btle::helper_main(args).await
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        let _ = args;
+        2
+    }
+}
+
 /// Bytes as lower-case hex, the wire form of payloads.
 pub fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+/// One advertiser as a system other than Linux reports it (btle.rs): its
+/// last known state, in the same words BlueZ uses.
+#[cfg_attr(not(any(target_os = "windows", target_os = "macos")), allow(dead_code))]
+#[derive(Debug, Default)]
+pub struct Advert {
+    pub address: String,
+    pub random: Option<bool>,
+    pub name: Option<String>,
+    pub rssi: Option<i16>,
+    pub tx_power: Option<i16>,
+    pub services: Vec<String>,
+    pub manufacturer: Vec<(u16, Vec<u8>)>,
+    pub service_data: Vec<(String, Vec<u8>)>,
+}
+
+impl Advert {
+    /// The report, as the Bluetooth Lab reads BlueZ's: company ids in
+    /// decimal, UUIDs in lower case, payloads in hex.
+    #[cfg_attr(not(any(target_os = "windows", target_os = "macos")), allow(dead_code))]
+    pub fn report(self, adapter: &str) -> Observation {
+        let mut uuids: Vec<String> = self.services.iter().map(|u| u.to_lowercase()).collect();
+        uuids.sort();
+        uuids.dedup();
+        Observation {
+            adapter: adapter.to_string(),
+            address: self.address,
+            address_type: self
+                .random
+                .map(|r| if r { "random" } else { "public" }.to_string()),
+            name: self.name.filter(|n| !n.trim().is_empty()),
+            rssi: self.rssi,
+            tx_power: self.tx_power,
+            uuids,
+            manufacturer: self
+                .manufacturer
+                .iter()
+                .map(|(id, b)| (id.to_string(), hex(b)))
+                .collect(),
+            service_data: self
+                .service_data
+                .iter()
+                .map(|(u, b)| (u.to_lowercase(), hex(b)))
+                .collect(),
+            ..Default::default()
+        }
+    }
 }
 
 #[cfg(test)]
@@ -310,15 +410,58 @@ mod tests {
     }
 
     #[test]
-    fn status_says_unsupported_off_linux() {
+    fn status_is_supported_on_linux_windows_and_macos() {
         let s = BleScanner::new();
         let st = s.status.lock().unwrap().clone();
-        if cfg!(target_os = "linux") {
+        assert_eq!(st.supported, SUPPORTED);
+        if cfg!(any(
+            target_os = "linux",
+            target_os = "windows",
+            target_os = "macos"
+        )) {
             assert!(st.supported);
+            assert_eq!(st.state, "ready");
         } else {
             assert_eq!(st.state, "unsupported");
-            assert!(!st.supported);
         }
+    }
+
+    #[test]
+    fn a_windows_or_macos_advert_reads_like_a_bluez_report() {
+        let o = Advert {
+            address: "C0:FF:EE:00:00:01".into(),
+            random: Some(true),
+            name: Some("Sensor".into()),
+            rssi: Some(-61),
+            tx_power: Some(4),
+            services: vec![
+                "0000180F-0000-1000-8000-00805F9B34FB".into(),
+                "0000180f-0000-1000-8000-00805f9b34fb".into(),
+            ],
+            manufacturer: vec![(0x004c, vec![0x02, 0x15])],
+            service_data: vec![("0000FEAA-0000-1000-8000-00805F9B34FB".into(), vec![0x10])],
+        }
+        .report("Windows Bluetooth");
+        assert_eq!(o.adapter, "Windows Bluetooth");
+        assert_eq!(o.address_type.as_deref(), Some("random"));
+        assert_eq!(o.rssi, Some(-61));
+        assert_eq!(o.tx_power, Some(4));
+        assert_eq!(o.uuids, ["0000180f-0000-1000-8000-00805f9b34fb"]);
+        assert_eq!(o.manufacturer.get("76").map(String::as_str), Some("0215"));
+        assert_eq!(
+            o.service_data
+                .get("0000feaa-0000-1000-8000-00805f9b34fb")
+                .map(String::as_str),
+            Some("10")
+        );
+        // macOS: no address type, a blank name is no name.
+        let mac = Advert {
+            address: "1E8C7D2A-6F3B-4C1D-9E2F-5A6B7C8D9E0F".into(),
+            name: Some(" ".into()),
+            ..Default::default()
+        }
+        .report("macOS Bluetooth");
+        assert_eq!((mac.address_type, mac.name), (None, None));
     }
 
     #[test]

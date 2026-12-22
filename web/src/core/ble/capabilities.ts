@@ -25,8 +25,8 @@ export interface Capability {
 /** The documented support, for the table under the live check. The live check is what counts. */
 export const SUPPORT_MATRIX: { os: string; webGatt: string; webScan: string; dogdScan: string }[] = [
   { os: 'Linux (Kali, Debian, Ubuntu)', webGatt: 'behind a flag, partial', webScan: 'behind a flag', dogdScan: 'yes (BlueZ, D-Bus)' },
-  { os: 'Windows 10/11', webGatt: 'Chromium browsers', webScan: 'behind a flag', dogdScan: 'not yet' },
-  { os: 'macOS', webGatt: 'Chromium browsers', webScan: 'behind a flag', dogdScan: 'not yet' },
+  { os: 'Windows 10/11', webGatt: 'Chromium browsers', webScan: 'behind a flag', dogdScan: 'yes (Windows Bluetooth)' },
+  { os: 'macOS', webGatt: 'Chromium browsers', webScan: 'behind a flag', dogdScan: 'yes (CoreBluetooth; allow Bluetooth for the Terminal)' },
   { os: 'Android', webGatt: 'Chrome', webScan: 'behind a flag', dogdScan: 'no dogd' },
   { os: 'ChromeOS', webGatt: 'Chrome', webScan: 'behind a flag', dogdScan: 'no dogd' },
   { os: 'iOS / iPadOS', webGatt: 'no (no Web Bluetooth)', webScan: 'no', dogdScan: 'no dogd' },
