@@ -71,7 +71,8 @@ same confidence, SAME EVIDENCE REFERENCES (HDP frame #371 #375 ...)
 ```sh
 cd dogd
 cargo build --release
-./target/release/dogd                                   # no device yet
+./target/release/dogd                                   # this computer, the interface opened in the browser
+./target/release/dogd serve                             # no device yet
 ./target/release/dogd --source serial:/dev/ttyACM0      # Linux / macOS
 ./target/release/dogd --source serial:COM4              # Windows
 ./target/release/dogd --source tcp:192.168.1.50:3333    # a device on Wi-Fi
@@ -193,7 +194,7 @@ Then in the interface: **TOOLS → NETWORK · USB → WATCH THIS COMPUTER** (on 
 
 `host` is a device that lives in dogd and speaks HDP v1 like a probe,
 with the capabilities it really has: `net`, `probe`, and `usb` where the
-system's USB list is read (Linux). Its hello says `device HOST, rev
+system's USB list is read (Linux, Windows, macOS). Its hello says `device HOST, rev
 HOST`. Power, serial and I2C are not observed, and STATUS says NOT
 MONITORED. The timeline, the network rules
 (NO_LINK, DHCP_FAILURE, GATEWAY_UNREACHABLE, DNS_FAILURE,
@@ -224,14 +225,19 @@ ACTIVE (when asked)  the interface asks with net.watch: THIS COMPUTER'S
                      latency, loss: of the four pings
 PROBE                PING, DNS, TCP (port 80), HTTP (GET /, the status line):
                      what the PROBE screen asks, from this computer
-USB (Linux)          the devices plugged into this computer, read every 1 s
-                     from /sys/bus/usb/devices: nothing is opened, claimed
-                     or written. Every device plugged in or out is a line
-                     on the timeline (id, name, class, speed, port). USB ->
-                     FOLLOW makes one the target (usb.follow): its
-                     usb.attach / usb.detach go to the USB rules, which say
-                     the supply was not observed. GET /v1/usb is the list.
-                     macOS and Windows: not read yet, no `usb` declared.
+USB                  the devices plugged into this computer: nothing is
+                     opened, claimed or written. Linux: read every 1 s from
+                     /sys/bus/usb/devices. Windows and macOS: the system's
+                     list (nusb: the device tree, the IOKit registry), read
+                     again when the system says a device came or went,
+                     never on a timer (on Windows a read asks each device
+                     through its hub, which wakes a sleeping one); power
+                     draw is not said there. Every device plugged in or out
+                     is a line on the timeline (id, name, class, speed,
+                     port). USB -> FOLLOW makes one the target
+                     (usb.follow): its usb.attach / usb.detach go to the
+                     USB rules, which say the supply was not observed. GET
+                     /v1/usb is the list.
 ```
 
 Nothing ACTIVE runs before the interface asks, and the timeline says
@@ -252,14 +258,21 @@ GET  /v1/ble/observations?since=N   reports after N, the next N, and how
                                     many fell off before this read (lost)
 ```
 
-Linux only: BlueZ over the system D-Bus, in pure Rust (zbus), no system
-library. dogd finds the first adapter, sets an LE discovery filter with
+Linux: BlueZ over the system D-Bus, in pure Rust (zbus), no system
+library. Windows and macOS: the system's own stack (WinRT's advertisement
+watcher, CoreBluetooth) through btleplug, each advertisement's update one
+report, gathered for 100 ms; on macOS an address is the system's UUID for
+the device, not its MAC. macOS decides Bluetooth for the app that started
+dogd (the Terminal), and may stop a program outright when that app cannot
+be asked: there the radio work runs in a helper process (`dogd
+ble-helper`), so a refusal stops the helper, never dogd, and the status
+says where to allow it. On Linux, dogd finds the first adapter, sets an LE discovery filter with
 duplicate reports, starts discovery when the interface asks, and stops it
 when asked or when dogd stops. Every Device1 property update carrying RSSI
 or advertisement data is one report: address, address type, advertised
 name, alias, RSSI, TX power, UUIDs, manufacturer and service data (hex).
 Reports wait in a ring of 4096; a reader that was too slow is told how
-many it missed. States: `unsupported` (not Linux), `no_adapter`,
+many it missed. States: `unsupported` (not Linux, Windows or macOS), `no_adapter`,
 `permission`, `ready`, `scanning`, `error` (no system D-Bus, bluetoothd not
 running), with BlueZ's own error names in the detail. A scan the system
 ends (the adapter powered off, unplugged, bluetoothd gone) is not left
@@ -286,7 +299,7 @@ GET  /v1/lan/observations?since=N   what devices said about themselves after N,
                                     the next N, and how many fell off (lost)
 ```
 
-Linux only for now. One scan at a time, on one interface the person
+Linux, Windows and macOS. One scan at a time, on one interface the person
 picked, private (RFC 1918 or link-local) and never wider than a /16; it
 never sweeps the subnet nor scans ports: neighbor table, one mDNS/DNS-SD
 question, one SSDP M-SEARCH (and the descriptions it points at), one ONVIF
@@ -296,7 +309,8 @@ answers. No password, no stream. Every step has a deadline, 16 connections
 at most, a stop aborts at once. Records keep their method and raw answer
 (2 KB). Manufacturers come from the system's OUI file when installed
 (`HWDOG_OUI` names another). `HWDOG_LAN_IP_JSON` (an `ip -j -4 addr` file)
-and `HWDOG_LAN_ARP` (a /proc/net/arp file) point the readings elsewhere
+and `HWDOG_LAN_ARP` (a /proc/net/arp file, or what `arp -a` prints on
+Windows and macOS) point the readings elsewhere
 for tests. What it means: [`CAMERA_SNIFFER.md`](CAMERA_SNIFFER.md).
 
 `GET /v1/usb` also lists every interface of a device by class

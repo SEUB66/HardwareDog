@@ -56,7 +56,7 @@ function HostUsb({ system, base }: { system: System; base: string }) {
       info="Read from the system, nothing opened. Every device plugged in or out is on the timeline. FOLLOW one: it becomes the target, and its disconnects go to the USB rules."
     >
       {error && <p class="note warn">{error}</p>}
-      {list && !list.supported && <p class="note warn">This system's USB list is not read yet (Linux for now).</p>}
+      {list && !list.supported && <p class="note warn">dogd could not read this system's USB list (it reads it on Windows, macOS and Linux).</p>}
       {f && list?.supported && !devices.some(followed) && (
         <p class="note warn follow-gone">
           FOLLOWING {usbId(f.vid, f.pid)}

@@ -248,7 +248,7 @@ describe('network discovery service', () => {
     expect(net.interfaces).toEqual([]);
     await net.start();
     expect(net.error?.code).toBe('NO_IFACE');
-    expect(DOGD_HOWTO).toMatch(/dogd serve/);
+    expect(DOGD_HOWTO).toMatch(/Windows, macOS, Linux/);
   });
 
   it('a refused scan and a lost engine are errors with the cause, observations kept', async () => {

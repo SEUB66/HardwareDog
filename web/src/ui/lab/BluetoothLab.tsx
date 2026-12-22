@@ -2,8 +2,9 @@
  * HARDWARE DOG / BLUETOOTH LAB
  *
  * Hardware Dog's own BLE scanner: no nRF Connect, no Flipper needed.
- * Sources are what this computer really offers (checked live): dogd on
- * Linux (BlueZ), Web Bluetooth where the browser has it, the demo.
+ * Sources are what this computer really offers (checked live): dogd
+ * (Windows, macOS, Linux), Web Bluetooth where the browser has it, the
+ * demo.
  *
  *   names       advertised and system names apart; a name proves no model
  *   ids         as observed, with their kind; never merged

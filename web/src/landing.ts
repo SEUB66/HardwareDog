@@ -118,7 +118,7 @@ Object.assign(translations, {
   'Caméras cachées : des indices, sans app cloud.': 'Hidden cameras: clues, without a cloud app.',
   'Repère des indices de caméras sur un réseau que vous choisissez (avec dogd), en Bluetooth et en USB, et guide une inspection physique objet par objet. Il dit ce qu’il observe : un scan sans indice ne prouve pas qu’il n’y a aucune caméra.': 'Looks for camera clues on a network you choose (with dogd), over Bluetooth and USB, and guides a physical inspection object by object. It says what it observes: a scan with no clue does not prove there is no camera.',
   'Un scanner Bluetooth LE dans le navigateur.': 'A Bluetooth LE scanner in your browser.',
-  'Les appareils Bluetooth LE autour de vous, par Web Bluetooth quand le navigateur le permet, ou par dogd sous Linux.': 'The Bluetooth LE devices around you, through Web Bluetooth where the browser allows it, or dogd on Linux.',
+  'Les appareils Bluetooth LE autour de vous, par Web Bluetooth quand le navigateur le permet, ou par dogd sous Linux, Windows ou macOS.': 'The Bluetooth LE devices around you, through Web Bluetooth where the browser allows it, or dogd on Linux, Windows or macOS.',
   'Flipper Zero par Web Serial, sans app à installer.': 'Flipper Zero over Web Serial, no app to install.',
   'Lire le stockage et les captures d’un Flipper Zero depuis un navigateur Chromium sur ordinateur (Web Serial).': 'Read a Flipper Zero’s storage and captures from a Chromium browser on a computer (Web Serial).',
   'USB · RÉSEAU · SÉRIE': 'USB · NETWORK · SERIAL',

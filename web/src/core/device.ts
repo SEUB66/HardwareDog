@@ -7,6 +7,8 @@
  * Nothing leaves the page: this is read, shown, and forgotten.
  */
 
+import { dogdGet } from './getdogd';
+
 export type Form = 'phone' | 'tablet' | 'computer';
 
 export interface DeviceInfo {
@@ -148,7 +150,7 @@ export function deviceCapabilities(d: DeviceInfo, f: DeviceFunctions): DeviceCap
           detail: !d.secure ? insecure : apple ? 'no browser on iPhone or iPad has WebUSB' : `${d.browser} has no WebUSB`,
           instead:
             d.form === 'computer'
-              ? `Chrome, Edge or Opera on this computer${d.os === 'Linux' ? '; or dogd, which lists every USB device of this computer' : ''}`
+              ? 'Chrome, Edge or Opera on this computer; or dogd, which lists every USB device of this computer'
               : 'a computer with Chrome, Edge or Opera; controllers work here (CONTROLLERS)',
         },
   );
@@ -178,7 +180,7 @@ export function deviceCapabilities(d: DeviceInfo, f: DeviceFunctions): DeviceCap
           tool: 'BLUETOOTH LAB',
           state: f.bluetoothScan ? 'YES' : 'PARTIAL',
           detail: f.bluetoothScan ? 'GATT on a picked device, and scanning' : 'GATT on one picked device; scanning is behind a browser flag (chrome://flags, Experimental Web Platform features)',
-          instead: f.bluetoothScan ? undefined : 'dogd on Linux scans every advertiser',
+          instead: f.bluetoothScan ? undefined : 'dogd on this computer scans every advertiser',
         }
       : {
           id: 'bluetooth',
@@ -191,7 +193,10 @@ export function deviceCapabilities(d: DeviceInfo, f: DeviceFunctions): DeviceCap
               : chromium && d.os === 'Linux'
                 ? `Web Bluetooth is off in ${d.browser} on Linux (behind chrome://flags, Experimental Web Platform features)`
                 : `${d.browser} has no Web Bluetooth`,
-          instead: chromium && d.os === 'Linux' ? 'dogd on this computer scans every advertiser (BlueZ); or turn the flag on' : 'Chrome or Edge on a computer or Android; dogd on Linux for scanning; the demo works here',
+          instead:
+            d.form === 'computer'
+              ? `dogd on this computer scans every advertiser${chromium && d.os === 'Linux' ? '; or turn the flag on' : ''}; the demo works here`
+              : 'Chrome or Edge on Android; dogd on a computer for scanning; the demo works here',
         },
   );
   out.push(
@@ -229,11 +234,8 @@ export function deviceCapabilities(d: DeviceInfo, f: DeviceFunctions): DeviceCap
                 id: 'dogd',
                 tool: DOGD_TOOL,
                 state: 'NO',
-                detail:
-                  d.os === 'Linux'
-                    ? 'dogd does not answer on this computer'
-                    : `dogd does not answer on this computer; on ${d.os} it reads the network only (USB and Bluetooth: Linux)`,
-                instead: `no download is published yet: build it (docs/INSTALL.md, BUILD IT YOURSELF), then dogd serve --source host${d.os === 'Linux' ? '' : '. USB devices: DEVICES, in this browser'}`,
+                detail: 'dogd does not answer on this computer',
+                instead: dogdGet(d.os).how.en,
               }
             : {
                 id: 'dogd',

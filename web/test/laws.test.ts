@@ -32,6 +32,17 @@ const FORBIDDEN: [RegExp, string][] = [
 /** Text that only describes what the device does on ITS network. */
 const ALLOWED_URL = /send "GET \/" to http:\/\/\$\{t\}\//;
 
+/**
+ * Where a person gets dogd: a link they follow, or a command they run
+ * themselves. Navigation, never fetched by the page (the pages' own rule
+ * for links, below): one file holds them, and nothing else.
+ */
+const DOWNLOAD_LINKS = '../src/core/getdogd.ts';
+const DOWNLOAD_URL = [
+  /^export const DOGD_RELEASES = 'https:\/\/github\.com\/SEUB66\/HardwareDog\/releases\/latest';$/,
+  /^export const DOGD_INSTALL_LINE = "curl --proto '=https' --tlsv1\.2 -fsSL https:\/\/hardwaredog\.org\/install \| bash";$/,
+];
+
 /** The local daemon: the only file that may open a connection: to loopback, or to the dogd that served the page. */
 const LOCAL_DAEMON = '../src/core/dogd.ts';
 const LOOPBACK_URL = /^\s*export const DOGD_URL = DOGD_HERE \? location\.origin : 'http:\/\/127\.0\.0\.1:4782';$/;
@@ -47,10 +58,17 @@ describe('LAW: the cloud is never required', () => {
     if (path === LOCAL_DAEMON) continue;
     it(`${path.replace('../src/', 'src/')} makes no network call`, () => {
       for (const [re, what] of FORBIDDEN) expect(re.test(text), `${what} in ${path}`).toBe(false);
-      const urls = text.split('\n').filter((l) => /https?:\/\//.test(l) && !ALLOWED_URL.test(l));
+      const urls = text.split('\n').filter((l) => /https?:\/\//.test(l) && !ALLOWED_URL.test(l) && !(path === DOWNLOAD_LINKS && DOWNLOAD_URL.some((u) => u.test(l))));
       expect(urls, `remote URL in ${path}`).toEqual([]);
     });
   }
+
+  it('src/core/getdogd.ts names where to get dogd, and fetches nothing', () => {
+    const text = sources[DOWNLOAD_LINKS]!;
+    const urls = text.split('\n').filter((l) => /https?:\/\//.test(l));
+    expect(urls).toHaveLength(DOWNLOAD_URL.length);
+    for (const [i, u] of DOWNLOAD_URL.entries()) expect(urls[i]).toMatch(u);
+  });
 
   it('src/core/dogd.ts reaches dogd on this machine, and nothing else', () => {
     const text = sources[LOCAL_DAEMON]!;

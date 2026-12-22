@@ -12,7 +12,8 @@
  *                          features). Absent: said, not faked.
  *   watchAdvertisements    advertisements of one picked device: experimental.
  *
- * A page alone cannot scan everything: dogd can, on Linux (BlueZ).
+ * A page alone cannot scan everything: dogd can (BlueZ on Linux, the
+ * system's own stack on Windows and macOS).
  */
 
 import type { BleObservation } from './model';

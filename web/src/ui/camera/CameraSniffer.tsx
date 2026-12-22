@@ -18,6 +18,7 @@ import { CATALOG } from '../../core/camera/catalog';
 import { BLE_SIGNATURES_VERSION, bleClues, bleLabel, USB_EMPTY_NOTE, USB_FUNCTION_LABEL, usbClues, type UsbClue } from '../../core/camera/clues';
 import { classify, namesOf, NOT_ESTABLISHED, STATE_LABEL, STATE_ORDER, type NetDevice, type NetState } from '../../core/camera/model';
 import { DOGD_HOWTO, LAN_METHODS, METHOD_LABEL, type LanMethod } from '../../core/camera/net';
+import { GetDogd } from '../components/GetDogd';
 import { useSettled } from '../lab/useSettled';
 import { PosterSlider } from './PosterSlider';
 import { LIMITS } from '../../core/camera/report';
@@ -282,7 +283,11 @@ function Network({ lab }: { lab: Lab }) {
             RELOAD NETWORKS
           </button>
         </div>
-        {net.error?.code === 'DOGD_ABSENT' && <p class="note warn">{DOGD_HOWTO}</p>}
+        {net.error?.code === 'DOGD_ABSENT' && (
+          <p class="note warn">
+            {DOGD_HOWTO} <GetDogd lang={browserLang()} />
+          </p>
+        )}
         {net.available === false && <p class="note warn">{net.detail}</p>}
         {net.interfaces.length > 0 && (
           <div class="camera-ifaces" role="radiogroup" aria-label="Network to scan">

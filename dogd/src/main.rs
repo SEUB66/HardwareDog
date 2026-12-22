@@ -7,6 +7,7 @@
 mod api;
 mod ble;
 mod config;
+mod desktop;
 mod device;
 mod discovery;
 mod hostnet;
@@ -55,11 +56,20 @@ fn shown(s: &str) -> String {
         .collect()
 }
 
+/// `dogd` alone, as a double-click starts it: this computer as the source,
+/// the interface opened in the browser.
+const BARE: [&str; 4] = ["serve", "--source", "host", "--open"];
+
 fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let bare = args.is_empty();
+    if bare {
+        desktop::title("Hardware Dog · dogd");
+        args = BARE.iter().map(|a| a.to_string()).collect();
+    }
     let (cmd, rest) = match args.first().map(String::as_str) {
         Some("serve") | Some("status") | Some("devices") | Some("sessions") | Some("alias")
-        | Some("bind") | Some("phone") => (args[0].as_str(), &args[1..]),
+        | Some("bind") | Some("phone") | Some("ble-helper") => (args[0].as_str(), &args[1..]),
         Some("--help") | Some("-h") | Some("help") => {
             println!("{USAGE}");
             return;
@@ -83,9 +93,15 @@ fn main() {
             "alias" => alias(rest),
             "bind" => bind(rest).await,
             "phone" => phone(rest).await,
+            "ble-helper" => ble::helper_main(rest).await,
             _ => unreachable!(),
         }
     });
+    // A window opened for dogd alone closes with it: the reason it stopped
+    // stays readable until the person has read it.
+    if code != 0 && bare {
+        desktop::hold();
+    }
     std::process::exit(code);
 }
 
@@ -113,7 +129,24 @@ async fn serve(mut cfg: Config) -> i32 {
     };
     let listener = match tokio::net::TcpListener::bind(cfg.listen).await {
         Ok(l) => l,
-        Err(e) => return fail(&format!("cannot listen on {}: {e}", cfg.listen)),
+        Err(e) => {
+            // Started again (a second double-click): the dogd already there
+            // is the one to show.
+            if cfg.open && e.kind() == std::io::ErrorKind::AddrInUse {
+                if let Ok(h) = local_get(cfg.listen.port(), "/v1/health").await {
+                    if h.get("dogd").is_some() {
+                        let url = interface_url(&cfg.listen);
+                        say!("HW DOG / DOGD");
+                        row("STATE", "ALREADY RUNNING");
+                        row("OPEN", &url);
+                        let _ = desktop::open_browser(&url);
+                        tokio::time::sleep(Duration::from_secs(3)).await;
+                        return 0;
+                    }
+                }
+            }
+            return fail(&format!("cannot listen on {}: {e}", cfg.listen));
+        }
     };
     if let Ok(a) = listener.local_addr() {
         // the port really taken (--listen ...:0): the phone link names it
@@ -208,6 +241,14 @@ async fn serve(mut cfg: Config) -> i32 {
     row("DATA", cfg.data_dir.display());
     row("SESSIONS", store.sessions().len());
     row("STATE", "READY");
+    if cfg.open {
+        let url = interface_url(&cfg.listen);
+        match desktop::open_browser(&url) {
+            Ok(()) => row("OPEN", format!("{url} (opened in your browser)")),
+            Err(_) => row("OPEN", format!("{url} (open it in your browser)")),
+        }
+        row("STOP", "close this window, or Ctrl+C");
+    }
     say!();
     if let Some(t) = &cfg.lan_token {
         let links: Vec<(String, String)> = api::pair::addresses()
@@ -249,6 +290,21 @@ async fn serve(mut cfg: Config) -> i32 {
         Ok(()) => 0,
         Err(e) => fail(&e.to_string()),
     }
+}
+
+/// Where the person opens the interface on this computer: the one dogd
+/// serves, or the site's (which finds this dogd) when it was built without.
+fn interface_url(listen: &std::net::SocketAddr) -> String {
+    if !api::ui::built_in() {
+        return format!("{}/", config::SITE_ORIGIN);
+    }
+    let host = match listen.ip() {
+        std::net::IpAddr::V4(a) if a.is_unspecified() => "127.0.0.1".to_string(),
+        std::net::IpAddr::V6(a) if a.is_unspecified() => "[::1]".to_string(),
+        std::net::IpAddr::V6(a) => format!("[{a}]"),
+        a => a.to_string(),
+    };
+    format!("http://{host}:{}/", listen.port())
 }
 
 /// A phone on this network: the links it may open (the interface, the

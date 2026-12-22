@@ -74,12 +74,13 @@ camera at hand; a computer gets the denser tables.
 
 A browser cannot list a network. dogd does it, on this computer, when the
 interface asks (`PUT /v1/lan/scan`). Without dogd, the section says how to
-start it (`dogd serve`, Linux); the catalog and the inspection keep
+start it (docs/INSTALL.md: Windows, macOS, Linux); the catalog and the inspection keep
 working. In order:
 
 ```text
 STEP        WHAT                                            SENDS
-neighbors   the kernel's IPv4 neighbor table (/proc/net/arp)  nothing
+neighbors   the system's IPv4 neighbor table (/proc/net/arp;  nothing
+            arp -a on Windows and macOS)
 mdns        one DNS-SD question (_services._dns-sd._udp.local), then a PTR
             question for each type heard (at most 24); legacy unicast from
             an ephemeral port, so responders answer us directly
@@ -155,7 +156,7 @@ Bluetooth device is shown as the person's, never as observed.
 
 ## BLUETOOTH
 
-Bluetooth Lab's scanner (Web Bluetooth, dogd on Linux, or its demo): names
+Bluetooth Lab's scanner (Web Bluetooth, dogd, or its demo): names
 advertised and system names apart, services, manufacturer data, RSSI (a
 level, never a distance), last seen, source. An unknown Bluetooth device,
 or a tracker, is not counted as a camera clue, and not excluded either (an

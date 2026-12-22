@@ -257,6 +257,21 @@ body::before {
 
 /* ------------------------------------------------------------------ buttons */
 
+/* A link styled as a button (a download): no underline. */
+a.btn {
+  text-decoration: none;
+}
+
+/* dogd does not answer: its download, and what to do with it (GetDogd). */
+.get-dogd {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+
 .btn {
   display: inline-flex;
   align-items: center;

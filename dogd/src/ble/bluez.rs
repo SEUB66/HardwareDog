@@ -12,6 +12,8 @@ use zbus::{Connection, MatchRule, MessageStream, OwnedObjectPath, OwnedVariant, 
 use super::{hex, BleScanner, Observation, Status};
 
 const BLUEZ: &str = "org.bluez";
+/// Who answers for Bluetooth here, in the status's words.
+pub const STACK: &str = "BlueZ";
 
 /// What a D-Bus error means for the operator, from its name.
 fn explain(e: &zbus::Error) -> Status {

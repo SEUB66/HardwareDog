@@ -23,10 +23,15 @@
 //! card without a network, a device on another network (guest Wi-Fi
 //! isolation), a device that does not answer. No answer excludes nothing.
 //!
-//! Linux only for now (iproute2 for interfaces, /proc for neighbors);
-//! elsewhere the status says `unsupported`.
+//! Interfaces and neighbors come from the system: iproute2 and /proc on
+//! Linux, GetAdaptersAddresses and `arp -a` on Windows, getifaddrs and
+//! `arp -an` on macOS. Steps 2 to 5 are sockets, the same everywhere.
+//! Elsewhere the status says `unsupported`.
 
-#![cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#![cfg_attr(
+    not(any(target_os = "linux", target_os = "windows", target_os = "macos")),
+    allow(dead_code)
+)]
 
 pub mod parse;
 mod scan;
@@ -39,7 +44,14 @@ use serde::{Deserialize, Serialize};
 
 pub use parse::{Iface, Oui};
 
-/// This computer's IPv4 addresses as the system lists them (Linux), or None.
+/// The systems dogd scans the local network on.
+const SUPPORTED: bool = cfg!(any(
+    target_os = "linux",
+    target_os = "windows",
+    target_os = "macos"
+));
+
+/// This computer's IPv4 addresses as the system lists them, or None.
 pub async fn host_interfaces() -> Option<Vec<Iface>> {
     scan::interfaces().await
 }
@@ -206,12 +218,12 @@ pub struct LanScanner {
 
 impl LanScanner {
     pub fn new() -> Arc<Self> {
-        let initial = if cfg!(target_os = "linux") {
+        let initial = if SUPPORTED {
             Status::new("idle", "no scan yet")
         } else {
             Status::new(
                 "unsupported",
-                "dogd discovers the local network on Linux only for now",
+                "dogd discovers the local network on Linux, Windows and macOS",
             )
         };
         Arc::new(LanScanner {
@@ -310,7 +322,7 @@ impl LanScanner {
         iface: &str,
         methods: &[String],
     ) -> Result<Status, String> {
-        if !cfg!(target_os = "linux") {
+        if !SUPPORTED {
             return Err(self.status().detail);
         }
         let Ok(_starting) = self.starting.try_lock() else {

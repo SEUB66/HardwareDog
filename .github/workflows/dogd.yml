@@ -84,7 +84,9 @@ jobs:
         run: DOGD_BIN="$GITHUB_WORKSPACE/dogd/target/debug/dogd" npx vitest run test/dogd.test.ts
 
   # Identity on the other desks: the USB location comes from the OS there
-  # (Windows location path, macOS location id), not from sysfs.
+  # (Windows location path, macOS location id), not from sysfs. And what a
+  # person downloads for them: built as a release builds it, unpacked,
+  # started with no argument as a double-click starts it, asked what it sees.
   other-os:
     strategy:
       fail-fast: false
@@ -105,3 +107,19 @@ jobs:
       - name: unit tests
         working-directory: dogd
         run: cargo test --locked
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: interface
+        working-directory: web
+        run: npm ci && npm run build && npm run build:dogd
+      - name: the download, built
+        shell: bash
+        env:
+          DOGD_UI: ${{ github.workspace }}/web/dist-dogd
+        run: packaging/portable/build.sh
+      - name: the download, unpacked and started
+        shell: bash
+        run: packaging/portable/check-download.sh

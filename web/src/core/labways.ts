@@ -63,12 +63,12 @@ export function bleWays(live: readonly Capability[] | null, device: readonly Dev
       state: 'PARTIAL',
       gattOnly: true,
       why: 'connects to one picked device (GATT); scanning is behind a browser flag (chrome://flags, Experimental Web Platform features)',
-      ...withInstead(bt?.instead ?? 'dogd on Linux scans every advertiser'),
+      ...withInstead(bt?.instead ?? 'dogd on this computer scans every advertiser'),
     });
   // THIS DEVICE knows the system: its words say why, and where it works.
   else rows.push({ ...browser, state: 'NO', why: bt?.state === 'NO' ? bt.detail : scan.detail, ...withInstead(bt?.instead) });
 
-  const dogd = { id: 'dogd' as const, name: 'DOGD', gives: 'every advertiser the computer’s adapter hears (Linux, BlueZ)' };
+  const dogd = { id: 'dogd' as const, name: 'DOGD', gives: 'every advertiser the computer’s adapter hears (Windows, macOS, Linux)' };
   const ds = of('DOGD', 'scan');
   if (!live || !ds) rows.push({ ...dogd, state: dc?.state === 'NO' || dc?.state === 'PARTIAL' ? dc.state : 'CHECKING', why: dc?.state === 'NO' || dc?.state === 'PARTIAL' ? dc.detail : 'asking dogd…', ...withInstead(dc?.instead) });
   else if (ds.state === 'AVAILABLE') rows.push({ ...dogd, state: 'YES', why: `dogd answers and scans (${ds.detail})` });
@@ -101,32 +101,34 @@ export function flipperWays(device: readonly DeviceCapability[]): Way<FlipperWay
 
 export type UsbWayId = 'browser' | 'dogd';
 
+/** The systems dogd reads USB on (and Bluetooth LE, and the local network). */
+const DOGD_SYSTEMS = ['Windows', 'macOS', 'Linux'];
+
 /**
  * The Devices Lab's two ways to see USB devices: this browser (one device
  * at a time, picked, identified, a phone in fastboot read) and dogd (every
- * device of the computer, watched, on the USB screen; Linux only).
+ * device of the computer, watched, on the USB screen: Windows, macOS,
+ * Linux).
  */
 export function usbWays(device: readonly DeviceCapability[], here: Pick<DeviceInfo, 'os' | 'form'>): Way<UsbWayId>[] {
   const usb = cap(device, 'usb');
   const dc = cap(device, 'dogd');
   const browser = { id: 'browser' as const, name: 'THIS BROWSER', gives: 'what a device is: a phone and the mode it is in, a controller, a board; a phone in fastboot answers read-only questions' };
   const dogd = { id: 'dogd' as const, name: 'DOGD', gives: 'every USB device of the computer, watched: plugs, unplugs, speed (the USB screen)' };
-  // dogd reads USB through Linux's sysfs: on this computer, its system decides; from a phone, the computer's.
+  // dogd reads the system's USB list on Windows, macOS and Linux: from a phone, the computer's.
   const dogdYes: Way<UsbWayId> =
     here.form !== 'computer'
-      ? { ...dogd, state: 'YES', why: `${dc?.detail ?? 'dogd answers'}; its USB devices when that computer runs Linux` }
-      : here.os === 'Linux'
+      ? { ...dogd, state: 'YES', why: `${dc?.detail ?? 'dogd answers'}; the computer’s USB devices` }
+      : DOGD_SYSTEMS.includes(here.os)
         ? { ...dogd, state: 'YES', why: dc?.detail ?? 'dogd answers' }
-        : { ...dogd, state: 'PARTIAL', why: `dogd answers, but it lists USB devices on Linux only (this computer runs ${here.os})`, instead: 'THIS BROWSER, above' };
+        : { ...dogd, state: 'PARTIAL', why: `dogd answers, but it lists USB devices on Windows, macOS and Linux (this computer runs ${here.os})`, instead: 'THIS BROWSER, above' };
   return byHere([
     usb?.state === 'YES' ? { ...browser, state: 'YES', why: 'pick the device in the browser’s chooser (WebUSB)' } : { ...browser, state: 'NO', why: usb?.detail ?? 'no WebUSB in this browser', ...withInstead(usb?.instead) },
     !dc || dc.state === 'CHECKING'
       ? { ...dogd, state: 'CHECKING', why: 'asking dogd…' }
       : dc.state === 'YES'
         ? dogdYes
-        : here.form === 'computer' && here.os !== 'Linux'
-          ? { ...dogd, state: 'NO', why: `dogd lists USB devices on Linux only (this computer runs ${here.os})`, instead: 'THIS BROWSER, above' }
-          : { ...dogd, state: dc.state, why: dc.detail, ...withInstead(dc.instead) },
+        : { ...dogd, state: dc.state, why: dc.detail, ...withInstead(dc.instead) },
   ]);
 }
 
@@ -163,7 +165,7 @@ export function cameraWays(now: CameraNow, device: readonly DeviceCapability[]):
         : { ...base, state: 'CHECKING', why: 'asking dogd…' }
       : { ...base, state: dc?.state ?? 'NO', why: dc?.detail ?? 'dogd not reached', ...withInstead(dc?.instead) };
 
-  const network = { id: 'network' as const, name: 'NETWORK DISCOVERY', gives: 'what devices announce on the chosen network (dogd, Linux for now)' };
+  const network = { id: 'network' as const, name: 'NETWORK DISCOVERY', gives: 'what devices announce on the chosen network (dogd)' };
   const usbBase = { id: 'usb' as const, name: 'USB', gives: 'interfaces declared by devices plugged into the computer dogd runs on' };
   const bleObserved = now.bleScanning ? 'Bluetooth Lab is scanning' : now.bleObserved ? `${now.bleObserved} device(s) observed in Bluetooth Lab` : null;
   const bleState: Support = bt?.state === 'YES' || dc?.state === 'YES' ? 'YES' : bt?.state === 'PARTIAL' || dc?.state === 'PARTIAL' ? 'PARTIAL' : 'NO';

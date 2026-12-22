@@ -349,7 +349,7 @@ export async function dogdUsb(base = DOGD_URL): Promise<{ supported: boolean; de
 
 // ------------------------------------------------------------------ BLE
 
-/** dogd's Bluetooth scanner (Linux, BlueZ). supported false: not on this system. */
+/** dogd's Bluetooth scanner (BlueZ on Linux; Windows and macOS, their own stack). supported false: not on this system. */
 export interface DogdBleStatus {
   supported: boolean;
   state: 'unsupported' | 'no_adapter' | 'permission' | 'ready' | 'scanning' | 'error';
@@ -384,7 +384,7 @@ export async function dogdBleScan(on: boolean, base = DOGD_URL): Promise<DogdBle
   try {
     res = await call(`${base}/v1/ble/scan`, { method: 'PUT', headers: { 'content-type': 'text/plain' }, body: on ? 'start' : 'stop' });
   } catch {
-    throw new Error(DOGD_HERE ? unreachable(new URL(base).host) : 'no dogd on this computer: dogd serve (Linux, BlueZ). docs/DOGD.md');
+    throw new Error(DOGD_HERE ? unreachable(new URL(base).host) : 'no dogd on this computer: start it (docs/INSTALL.md)');
   }
   if (!res.ok) throw await refusal('dogd ble', res);
   return (await res.json()) as DogdBleStatus;
@@ -453,7 +453,7 @@ export async function dogdLanScan(req: { action: 'start'; iface: string; methods
   try {
     res = await call(`${base}/v1/lan/scan`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(req) });
   } catch {
-    throw new Error(DOGD_HERE ? unreachable(new URL(base).host) : 'no dogd on this computer: dogd serve (Linux). docs/DOGD.md');
+    throw new Error(DOGD_HERE ? unreachable(new URL(base).host) : 'no dogd on this computer: start it (docs/INSTALL.md)');
   }
   if (!res.ok) throw res.status === 401 ? new Error(UNPAIRED) : new Error(await res.text());
   return (await res.json()) as DogdLanStatus;

@@ -52,7 +52,7 @@ export const dogdLanApi: LanApi = {
 
 export type NetState = 'IDLE' | 'SCANNING' | 'DONE' | 'CANCELLED' | 'ERROR';
 
-export const DOGD_HOWTO = 'Network discovery runs in dogd, the local engine, on this computer (Linux for now): start it with `dogd serve`, then reload the interfaces. docs/DOGD.md. The catalog and the guided inspection work without it.';
+export const DOGD_HOWTO = 'Network discovery runs in dogd, the local engine, on this computer (Windows, macOS, Linux): start it, then reload the networks. The catalog and the guided inspection work without it.';
 
 const POLL_MS = 700;
 /** Polls that fail in a row before the link to dogd is called lost. */

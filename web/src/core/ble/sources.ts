@@ -2,7 +2,8 @@
  * HARDWARE DOG / BLE SCAN SOURCES
  *
  *   WEB BLUETOOTH  requestLEScan, where the browser has it (experimental)
- *   DOGD           BlueZ discovery through the local daemon (Linux)
+ *   DOGD           discovery through the local daemon: BlueZ on Linux,
+ *                  the system's own stack on Windows and macOS
  *   DEMO           simulated advertisers, labeled DEMO everywhere
  *
  * Each one delivers observations as they come; none of them merges ids,
