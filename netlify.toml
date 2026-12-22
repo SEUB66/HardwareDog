@@ -11,14 +11,15 @@
 # Security headers. Everything is served from this site; the only other
 # place the interface talks to is dogd, on this machine (docs/SECURITY.md).
 # blob: images and camera=(self): Camera Sniffer's inspection photos, taken
-# here and kept in this browser.
+# here and kept in this browser. usb=(self): the DEVICES Lab's chooser
+# (WebUSB), which says what a plugged phone, controller or board is.
 [[headers]]
   for = "/*"
   [headers.values]
     Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' http://127.0.0.1:4782 ws://127.0.0.1:4782; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'"
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "no-referrer"
-    Permissions-Policy = "serial=(self), camera=(self), microphone=(), geolocation=(), usb=()"
+    Permissions-Policy = "serial=(self), camera=(self), microphone=(), geolocation=(), usb=(self)"
     Cross-Origin-Opener-Policy = "same-origin"
 
 # The dogd installer: curl --proto '=https' --tlsv1.2 -fsSL https://hardwaredog.org/install | bash

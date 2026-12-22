@@ -167,6 +167,9 @@ export function explainUsbError(e: unknown, platform: Platform, stage: 'pick' | 
       : `Fastboot: ${e.message}.`;
   }
   if (stage === 'pick' && name === 'NotFoundError') return 'Nothing picked.';
+  // The page's host forbids USB (a Permissions-Policy header): not the device, not the system.
+  if (name === 'SecurityError' && /permissions? policy/i.test(message))
+    return 'This page’s host does not allow USB access (its Permissions-Policy header): open hardwaredog.org, or the interface dogd serves on this computer.';
   if (/disconnected/i.test(message)) return 'The device was unplugged (or it restarted into another mode): pick it again.';
   if (stage === 'open' || name === 'SecurityError') {
     if (platform === 'linux') return 'The system refused access: on Linux a udev rule must give your user the device (for phones: the android-udev-rules package), then plug it again.';

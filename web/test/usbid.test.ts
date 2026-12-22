@@ -308,6 +308,10 @@ describe('WebUSB', () => {
     expect(explainUsbError(new UsbStepError('claim', named('NetworkError', 'Unable to claim interface.')), 'windows')).toMatch(/WinUSB/);
     expect(explainUsbError(new UsbStepError('claim', named('NetworkError')), 'mac')).toMatch(/close adb, fastboot/);
     expect(explainUsbError(new UsbStepError('open', named('SecurityError', 'Access denied.')), 'linux')).toMatch(/udev/);
+    // The host's header, not the device: never sent to a driver or a udev rule.
+    const policy = explainUsbError(named('SecurityError', 'Failed to execute \'requestDevice\' on \'USB\': Access to the feature "usb" is disallowed by permissions policy.'), 'windows', 'pick');
+    expect(policy).toMatch(/Permissions-Policy/);
+    expect(policy).not.toMatch(/driver|udev/);
     expect(explainUsbError(new FastbootError('no answer', 'timeout'), 'linux')).toMatch(/stopped answering/);
     expect(platformOf('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131')).toBe('windows');
     expect(platformOf('Mozilla/5.0 (Linux; Android 14; moto g) Chrome/131 Mobile')).toBe('android');
