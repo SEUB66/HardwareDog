@@ -1,6 +1,9 @@
 name: release
 
-# A tag dogd-vX.Y.Z publishes dogd, and SHA256SUMS:
+# A tag dogd-vX.Y.Z publishes dogd, and SHA256SUMS. The tag is pushed, or
+# made on github.com by a release (Releases, Draft a new release, a new tag
+# dogd-vX.Y.Z on main, Publish): the files then go into that release.
+#
 #   Kali, Debian, Ubuntu  one .deb per architecture, and the bare binary.
 #                         Built on Ubuntu 22.04 (glibc 2.35): runs there
 #                         and on anything newer.
@@ -189,4 +192,13 @@ jobs:
 
           Every file is in SHA256SUMS, and `gh attestation verify FILE --repo SEUB66/HardwareDog` says which workflow, commit and tag built it. docs/INSTALL.md says the rest.
           NOTES
-          gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --notes-file notes.md
+          # A release made on github.com made this tag: the files go into it,
+          # and these notes when it has none.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+            if [ -z "$(gh release view "$GITHUB_REF_NAME" --json body --jq .body)" ]; then
+              gh release edit "$GITHUB_REF_NAME" --notes-file notes.md
+            fi
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --notes-file notes.md
+          fi

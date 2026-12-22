@@ -192,14 +192,16 @@ commit give the same `.deb`.
 ## A RELEASE (maintainers)
 
 A tag `dogd-vX.Y.Z` matching `dogd/Cargo.toml`, on a commit already on
-`main`, runs dogd's format, lint and tests (`--locked`) on Linux, Windows
+`main` (pushed with git, or made on github.com: Releases, Draft a new
+release, a new tag `dogd-vX.Y.Z` on `main`, Publish), runs dogd's format, lint and tests (`--locked`) on Linux, Windows
 and macOS, then builds the packages for amd64 and arm64 on Ubuntu 22.04
 (glibc 2.35: runs on current Kali, Debian 12 and Ubuntu 22.04 and later),
 installs each one and checks it starts; builds the Windows and macOS
 downloads (`packaging/portable`), unpacks each one on its system and starts
 it as a double-click does; then publishes them all with `SHA256SUMS` and a
 signed build provenance for each file on the Releases page
-(`.github/workflows/release.yml`). The Windows, macOS and bare Linux files
+(`.github/workflows/release.yml`), in the release made on github.com when
+there is one. The Windows, macOS and bare Linux files
 keep their names from one release to the next, so
 `releases/latest/download/NAME` is always the newest. A tag
 on any other commit, or a red test, publishes nothing. The workflows' actions
