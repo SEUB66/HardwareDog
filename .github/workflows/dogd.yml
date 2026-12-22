@@ -56,6 +56,8 @@ jobs:
         run: |
           r="$RUNNER_TEMP/rel"; mkdir -p "$r/api" "$r/dl/dogd-v0.0.0"
           cp dist/hwdog-dogd_*_amd64.deb "$r/dl/dogd-v0.0.0/hwdog-dogd_0.0.0_amd64.deb"
+          # the bare binary, as release.yml packs it
+          tar -C /tmp/r1/release -czf "$r/dl/dogd-v0.0.0/dogd-linux-amd64.tar.gz" dogd
           (cd "$r/dl/dogd-v0.0.0" && sha256sum * > SHA256SUMS)
           printf '[{"tag_name": "other-v9"}, {"tag_name": "dogd-v0.0.0"}]' > "$r/api/releases"
           python3 -m http.server 8766 --directory "$r" >/dev/null 2>&1 </dev/null &
@@ -66,6 +68,10 @@ jobs:
           bash web/public/install
           dogd --version
           sudo apt-get remove -y hwdog-dogd
+          # --user: no sudo, no apt, the binary in ~/.local/bin
+          bash web/public/install --user
+          "$HOME/.local/bin/dogd" --version
+          rm "$HOME/.local/bin/dogd"
           sed -i 's/^[0-9a-f]\{8\}/deadbeef/' "$r/dl/dogd-v0.0.0/SHA256SUMS"
           if bash web/public/install; then echo "installed despite a wrong sum"; exit 1; fi
           if [ -e /usr/bin/dogd ]; then echo "dogd is there"; exit 1; fi

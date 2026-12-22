@@ -240,7 +240,7 @@ HELP
     esac
     local tag="dogd-v$version" asset
     if [ "$user_mode" = 1 ]; then
-      asset="dogd-$version-linux-$arch.tar.gz"
+      asset="dogd-linux-$arch.tar.gz"
     else
       asset="hwdog-dogd_${version}_${arch}.deb"
     fi

@@ -22,6 +22,18 @@ describe('get dogd', () => {
     expect(dogdGet('Linux').url).toBe(DOGD_RELEASES);
   });
 
+  it('the Linux installer asks for the files the release publishes', () => {
+    const install = repo('web/public/install');
+    const release = repo('.github/workflows/release.yml');
+    // --user: the bare binary
+    expect(install).toContain('asset="dogd-linux-$arch.tar.gz"');
+    expect(release).toContain('-czf "dist/dogd-linux-${{ matrix.arch }}.tar.gz" dogd');
+    // apt: the package
+    expect(install).toContain('asset="hwdog-dogd_${version}_${arch}.deb"');
+    expect(repo('packaging/deb/build-deb.sh')).toContain('deb="$out/hwdog-dogd_${version}_${arch}.deb"');
+    expect(release).toContain('packaging/deb/build-deb.sh');
+  });
+
   it('says what to do with it, in both languages, on every system', () => {
     for (const os of ['Windows', 'macOS', 'Linux', 'ChromeOS']) {
       const g = dogdGet(os);
