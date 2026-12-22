@@ -8,30 +8,46 @@ here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"
 d="$(mktemp -d)"
 
+# grep -q and test say nothing when they fail: name the check that did.
+must() {
+  local what="$1"
+  shift
+  if "$@"; then echo "ok: $what"; else echo "FAILED: $what" >&2; exit 1; fi
+}
+# Every line ends in CR LF, counted from the bytes (od): Git for Windows'
+# grep drops the CR of a CRLF line before it matches anything.
+crlf_lines() {
+  local cr lf
+  cr="$(od -An -v -c "$1" | tr -s ' ' '\n' | grep -c '^\\r$' || true)"
+  lf="$(od -An -v -c "$1" | tr -s ' ' '\n' | grep -c '^\\n$' || true)"
+  echo "$(basename "$1"): $lf lines, $cr CR"
+  [ "$lf" -gt 0 ] && [ "$cr" = "$lf" ]
+}
+
 case "$(uname -s)" in
   MINGW* | MSYS* | CYGWIN*)
     zip="$repo/dist/dogd-windows.zip"
     if command -v unzip >/dev/null; then
-      unzip -q "$zip" -d "$d"
+      must "unzipped" unzip -q "$zip" -d "$d"
     else
-      7z x -bd -o"$d" "$zip" >/dev/null
+      # 7-Zip is a Windows program: Windows paths.
+      must "unzipped (7-Zip)" 7z x -bd -o"$(cygpath -w "$d")" "$(cygpath -w "$zip")"
     fi
     bin="$d/dogd.exe"
-    # The .exe offered alone is the one in the archive.
-    cmp "$bin" "$repo/dist/dogd-windows.exe"
+    must "the .exe offered alone is the one in the archive" cmp "$bin" "$repo/dist/dogd-windows.exe"
     # cmd.exe runs the phone script line by line: CRLF.
-    grep -q $'\r$' "$d/dogd-phone.cmd"
-    test -s "$d/README.txt"
+    must "dogd-phone.cmd in CRLF" crlf_lines "$d/dogd-phone.cmd"
+    must "README.txt in CRLF" crlf_lines "$d/README.txt"
     ;;
   Darwin)
     tar -C "$d" -xzf "$repo/dist/dogd-macos.tar.gz"
     bin="$d/dogd-macos/dogd"
     lipo -info "$bin"
-    lipo -archs "$bin" | grep -q arm64
-    lipo -archs "$bin" | grep -q x86_64
-    codesign --verify --verbose "$bin"
-    test -x "$d/dogd-macos/dogd-phone.command"
-    test -s "$d/dogd-macos/README.txt"
+    must "Apple silicon inside" bash -c 'lipo -archs "$1" | grep -qw arm64' _ "$bin"
+    must "Intel inside" bash -c 'lipo -archs "$1" | grep -qw x86_64' _ "$bin"
+    must "signed" codesign --verify --verbose "$bin"
+    must "dogd-phone.command can be run" test -x "$d/dogd-macos/dogd-phone.command"
+    must "README.txt" test -s "$d/dogd-macos/README.txt"
     # The Intel half, where this Mac can run it (Rosetta).
     if arch -x86_64 /usr/bin/true 2>/dev/null; then
       arch -x86_64 "$bin" --version
