@@ -27,9 +27,9 @@ export const SUPPORT_MATRIX: { os: string; webGatt: string; webScan: string; dog
   { os: 'Linux (Kali, Debian, Ubuntu)', webGatt: 'behind a flag, partial', webScan: 'behind a flag', dogdScan: 'yes (BlueZ, D-Bus)' },
   { os: 'Windows 10/11', webGatt: 'Chromium browsers', webScan: 'behind a flag', dogdScan: 'yes (Windows Bluetooth)' },
   { os: 'macOS', webGatt: 'Chromium browsers', webScan: 'behind a flag', dogdScan: 'yes (CoreBluetooth; allow Bluetooth for the Terminal)' },
-  { os: 'Android', webGatt: 'Chrome', webScan: 'behind a flag', dogdScan: 'no dogd' },
+  { os: 'Android', webGatt: 'Chrome', webScan: 'behind a flag', dogdScan: 'dogd on a computer, opened on the phone (its code)' },
   { os: 'ChromeOS', webGatt: 'Chrome', webScan: 'behind a flag', dogdScan: 'no dogd' },
-  { os: 'iOS / iPadOS', webGatt: 'no (no Web Bluetooth)', webScan: 'no', dogdScan: 'no dogd' },
+  { os: 'iOS / iPadOS', webGatt: 'not in Safari, nor any browser on its engine; the Bluefy app has it', webScan: 'no', dogdScan: 'dogd on a computer, opened on the phone (its code)' },
   { os: 'Firefox, Safari (any OS)', webGatt: 'no (no Web Bluetooth)', webScan: 'no', dogdScan: 'dogd works with any browser' },
 ];
 
@@ -38,7 +38,7 @@ export async function detectCapabilities(): Promise<Capability[]> {
   const api = bluetoothApi();
   const secure = typeof isSecureContext === 'undefined' ? true : isSecureContext;
   if (!api) {
-    const why = !secure ? 'Web Bluetooth needs a secure page (https or localhost)' : 'this browser has no Web Bluetooth (Chromium-based browsers only)';
+    const why = !secure ? 'Web Bluetooth needs a secure page (https or localhost)' : 'this browser has no Web Bluetooth (Chrome, Edge and Opera have it; on an iPhone, the Bluefy app)';
     out.push({ transport: 'WEB BLUETOOTH', feature: 'gatt', state: 'UNSUPPORTED', detail: why });
     out.push({ transport: 'WEB BLUETOOTH', feature: 'scan', state: 'UNSUPPORTED', detail: why });
   } else {
@@ -59,7 +59,7 @@ export async function detectCapabilities(): Promise<Capability[]> {
       transport: 'WEB BLUETOOTH',
       feature: 'scan',
       state: !api.requestLEScan ? 'UNSUPPORTED' : noAdapter ? 'NO_ADAPTER' : 'AVAILABLE',
-      detail: !api.requestLEScan ? 'requestLEScan is experimental: chrome://flags, "Experimental Web Platform features"' : 'asks permission when the scan starts',
+      detail: !api.requestLEScan ? 'no scan for pages in this browser (requestLEScan: in Chromium, behind chrome://flags, "Experimental Web Platform features")' : 'asks permission when the scan starts',
     });
     const proto = (globalThis as unknown as { BluetoothDevice?: { prototype: object } }).BluetoothDevice?.prototype;
     out.push({

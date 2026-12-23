@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { DOGD_MAC_LINE, DOGD_RELEASES, dogdGet } from '../src/core/getdogd';
+import { DOGD_MAC_LINE, DOGD_PHONE_CMD, DOGD_RELEASES, dogdGet, dogdPhoneStart } from '../src/core/getdogd';
 
 const repo = (p: string) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
 
@@ -43,5 +43,29 @@ describe('get dogd', () => {
     }
     expect(dogdGet('Windows').how.fr).toMatch(/Exécuter quand même/);
     expect(dogdGet('ChromeOS').how.en).toMatch(/Windows, macOS or Linux/);
+  });
+
+  it('for a phone: the launcher each download holds, and it starts dogd on the network', () => {
+    const pkg = repo('packaging/portable/package.sh');
+    const [win] = dogdPhoneStart('Windows');
+    expect(dogdPhoneStart('Windows')).toHaveLength(1);
+    expect(win!.how.en).toMatch(/dogd-phone\.cmd/);
+    // a double-clicked dogd holds the port: a second start only shows it again
+    expect(win!.how.en).toMatch(/Close dogd’s window/);
+    expect(win!.how.fr).toMatch(/Fermez la fenêtre de dogd/);
+    expect(win!.url).toBe(`${DOGD_RELEASES}/download/dogd-windows.zip`);
+    // The zip holds it, and it starts dogd for the phone.
+    expect(pkg).toMatch(/zip -q -X "\$out" dogd\.exe dogd-phone\.cmd README\.txt/);
+    expect(pkg).toContain('out="$repo/dist/dogd-windows.zip"');
+    expect(repo('packaging/portable/dogd-phone.cmd')).toContain('serve --source host --listen-lan --open');
+    expect(repo('.github/workflows/release.yml')).toContain('dogd-windows.zip');
+    const [mac] = dogdPhoneStart('macOS');
+    expect(mac!.how.en).toMatch(/dogd-phone\.command/);
+    expect(pkg).toContain('cp "$here/dogd-phone.command" "$dir/dogd-phone.command"');
+    expect(repo('packaging/portable/dogd-phone.command')).toContain('serve --source host --listen-lan --open');
+    expect(dogdPhoneStart('Linux')[0]!.cmd).toBe(DOGD_PHONE_CMD);
+    // A phone cannot see the computer's system: all three, named.
+    expect(dogdPhoneStart('').map((s) => s.name)).toEqual(['Windows', 'macOS', 'Linux']);
+    expect(dogdPhoneStart('iOS')).toHaveLength(3);
   });
 });

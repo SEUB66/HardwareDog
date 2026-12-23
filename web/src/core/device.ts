@@ -7,7 +7,12 @@
  * Nothing leaves the page: this is read, shown, and forgotten.
  */
 
-import { dogdGet } from './getdogd';
+import { BLUEFY, dogdGet, dogdPhoneStart } from './getdogd';
+
+/** How a computer starts dogd for a phone, every system named (a phone does not know the computer's). */
+const PHONE_START = dogdPhoneStart('')
+  .map((s) => `${s.name}: ${s.short}`)
+  .join('; ');
 
 export type Form = 'phone' | 'tablet' | 'computer';
 
@@ -30,6 +35,8 @@ export interface DeviceCapability {
   detail: string;
   /** What to use instead, when it does not work here. */
   instead?: string;
+  /** Where to get what instead names (an app, a download). */
+  link?: { label: string; url: string };
 }
 
 interface UaData {
@@ -173,14 +180,21 @@ export function deviceCapabilities(d: DeviceInfo, f: DeviceFunctions): DeviceCap
           instead: d.form === 'computer' ? 'Chrome, Edge or Opera on this computer; or dogd, which reads a probe on a serial port' : 'a computer with Chrome, Edge or Opera; the demo works here',
         },
   );
+  // A phone or tablet scans through the dogd of a computer, opened on it with dogd's code.
+  const dogdScans = d.form === 'computer' ? 'dogd on this computer scans every advertiser' : 'dogd on a computer scans every advertiser, shown on this device (SETUP · PHONE)';
   out.push(
     f.bluetooth && d.secure
       ? {
           id: 'bluetooth',
           tool: 'BLUETOOTH LAB',
           state: f.bluetoothScan ? 'YES' : 'PARTIAL',
-          detail: f.bluetoothScan ? 'GATT on a picked device, and scanning' : 'GATT on one picked device; scanning is behind a browser flag (chrome://flags, Experimental Web Platform features)',
-          instead: f.bluetoothScan ? undefined : 'dogd on this computer scans every advertiser',
+          detail: f.bluetoothScan
+            ? 'GATT on a picked device, and scanning'
+            : chromium
+              ? 'GATT on one picked device; scanning is behind a browser flag (chrome://flags, Experimental Web Platform features)'
+              : // Bluefy on an iPhone, for one: its chooser lists the devices around, the page reads the one picked.
+                'GATT on one device picked in the browser’s list of nearby devices; this browser gives the page no scan',
+          instead: f.bluetoothScan ? undefined : dogdScans,
         }
       : {
           id: 'bluetooth',
@@ -189,14 +203,20 @@ export function deviceCapabilities(d: DeviceInfo, f: DeviceFunctions): DeviceCap
           detail: !d.secure
             ? insecure
             : apple
-              ? 'no browser on iPhone or iPad has Web Bluetooth'
+              ? 'Safari has no Web Bluetooth, and every browser on iPhone and iPad runs Safari’s engine'
               : chromium && d.os === 'Linux'
                 ? `Web Bluetooth is off in ${d.browser} on Linux (behind chrome://flags, Experimental Web Platform features)`
                 : `${d.browser} has no Web Bluetooth`,
           instead:
             d.form === 'computer'
               ? `dogd on this computer scans every advertiser${chromium && d.os === 'Linux' ? '; or turn the flag on' : ''}; the demo works here`
-              : 'Chrome or Edge on Android; dogd on a computer for scanning; the demo works here',
+              : // the page a computer's dogd served (http): dogd is the way, no browser changes that
+                !d.secure
+                ? dogdScans
+                : apple
+                  ? `Bluefy, a free App Store browser with Web Bluetooth: open hardwaredog.org in it, pick a device in its list of nearby devices, read it (GATT). ${dogdScans}`
+                  : `Chrome or Edge on Android; ${dogdScans}; the demo works here`,
+          ...(apple && d.secure ? { link: { label: 'BLUEFY · APP STORE', url: BLUEFY } } : {}),
         },
   );
   out.push(
@@ -216,14 +236,14 @@ export function deviceCapabilities(d: DeviceInfo, f: DeviceFunctions): DeviceCap
                 tool: DOGD_TOOL,
                 state: 'NO',
                 detail: `dogd on ${f.dogdHere} answers, but not to this phone: it makes a new code each time it starts`,
-                instead: 'on the computer: dogd phone (or SETUP · PHONE there), and scan the code it shows',
+                instead: 'on the computer: SETUP · PHONE in the interface dogd opened there (or dogd phone), and scan the code it shows',
               }
             : {
               id: 'dogd',
               tool: DOGD_TOOL,
               state: 'NO',
               detail: `dogd on ${f.dogdHere} does not answer: the computer sleeps or left the Wi-Fi, or dogd stopped`,
-              instead: 'start it there again (dogd serve --listen-lan ...) and scan its new code',
+              instead: `start it there again (${PHONE_START}) and scan its new code`,
             }
       : f.dogd === 'running'
         ? { id: 'dogd', tool: DOGD_TOOL, state: 'YES', detail: 'dogd answers on this computer' }
@@ -242,7 +262,7 @@ export function deviceCapabilities(d: DeviceInfo, f: DeviceFunctions): DeviceCap
                 tool: DOGD_TOOL,
                 state: 'PARTIAL',
                 detail: 'dogd runs on a computer: this phone uses it over the same Wi-Fi',
-                instead: 'on the computer: dogd serve --listen-lan --source host, then scan the code it shows (SETUP · PHONE)',
+                instead: `on the computer, start dogd for the phone (${PHONE_START}), then scan the code it shows (SETUP · PHONE)`,
               },
   );
   out.push(
