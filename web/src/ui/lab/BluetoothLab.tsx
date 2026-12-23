@@ -210,7 +210,10 @@ function Scan({ lab, selected, onSelect, focus, onFocus, onTool, onSetup }: Scan
                   : w.id === 'browser'
                     ? w.gattOnly
                       ? { label: 'OPEN GATT', run: () => onTool('GATT') }
-                      : { label: 'SCAN WITH THIS BROWSER', run: () => start('WEB BLUETOOTH'), disabled: w.state === 'NO' || w.state === 'CHECKING' }
+                      : // no Web Bluetooth, and a browser that has it to get (Bluefy on an iPhone)
+                        w.state === 'NO' && w.link
+                        ? { label: w.link.label, href: w.link.url }
+                        : { label: 'SCAN WITH THIS BROWSER', run: () => start('WEB BLUETOOTH'), disabled: w.state === 'NO' || w.state === 'CHECKING' }
                     : // dogd on another computer: the way to it. Not reached here: trying again says why.
                       onSetup && dogdElsewhere && w.state !== 'YES'
                       ? { label: 'PHONE SETUP', run: onSetup }

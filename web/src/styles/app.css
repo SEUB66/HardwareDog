@@ -1378,6 +1378,12 @@ button.link {
   font-size: var(--fs-text);
   line-height: 1.5;
 }
+.phone-start {
+  margin: 6px 0 0;
+  padding-left: 16px;
+  display: grid;
+  gap: 6px;
+}
 .phone-cmd {
   display: block;
   margin-top: 6px;

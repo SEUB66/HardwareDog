@@ -11,11 +11,8 @@ import type { Way } from '../../core/labways';
 import { TAG } from '../components/DeviceCheck';
 import { Tag } from '../components/Tag';
 
-export interface WayAction {
-  label: string;
-  run: () => void;
-  disabled?: boolean;
-}
+/** A button that starts the way, or a link to what it needs (an app). */
+export type WayAction = { label: string; run: () => void; disabled?: boolean } | { label: string; href: string };
 
 interface Props<W extends Way> {
   ways: readonly W[];
@@ -46,9 +43,15 @@ export function LabWays<W extends Way>({ ways, act, label, class: cls }: Props<W
             </span>
             {a && (
               <span class="source-act">
-                <button class={w.id === first ? 'btn primary' : 'btn'} disabled={a.disabled} onClick={a.run}>
-                  {a.label}
-                </button>
+                {'href' in a ? (
+                  <a class="btn" href={a.href} target="_blank" rel="noopener noreferrer">
+                    {a.label}
+                  </a>
+                ) : (
+                  <button class={w.id === first ? 'btn primary' : 'btn'} disabled={a.disabled} onClick={a.run}>
+                    {a.label}
+                  </button>
+                )}
               </span>
             )}
           </li>

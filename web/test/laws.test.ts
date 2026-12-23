@@ -33,14 +33,16 @@ const FORBIDDEN: [RegExp, string][] = [
 const ALLOWED_URL = /send "GET \/" to http:\/\/\$\{t\}\//;
 
 /**
- * Where a person gets dogd: a link they follow, or a command they run
- * themselves. Navigation, never fetched by the page (the pages' own rule
- * for links, below): one file holds them, and nothing else.
+ * Where a person gets dogd, or the iPhone browser that has Web Bluetooth:
+ * a link they follow, or a command they run themselves. Navigation, never
+ * fetched by the page (the pages' own rule for links, below): one file
+ * holds them, and nothing else.
  */
 const DOWNLOAD_LINKS = '../src/core/getdogd.ts';
 const DOWNLOAD_URL = [
   /^export const DOGD_RELEASES = 'https:\/\/github\.com\/SEUB66\/HardwareDog\/releases\/latest';$/,
   /^export const DOGD_INSTALL_LINE = "curl --proto '=https' --tlsv1\.2 -fsSL https:\/\/hardwaredog\.org\/install \| bash";$/,
+  /^export const BLUEFY = 'https:\/\/apps\.apple\.com\/app\/id1492822055';$/,
 ];
 
 /** The local daemon: the only file that may open a connection: to loopback, or to the dogd that served the page. */

@@ -19,6 +19,8 @@ export interface Way<Id extends string = string> {
   state: Support;
   why: string;
   instead?: string;
+  /** Where to get what instead names (an app, a download). */
+  link?: { label: string; url: string };
 }
 
 const RANK: Record<Support, number> = { YES: 0, CHECKING: 1, PARTIAL: 1, NO: 2 };
@@ -62,11 +64,12 @@ export function bleWays(live: readonly Capability[] | null, device: readonly Dev
       ...browser,
       state: 'PARTIAL',
       gattOnly: true,
-      why: 'connects to one picked device (GATT); scanning is behind a browser flag (chrome://flags, Experimental Web Platform features)',
+      // THIS DEVICE knows the browser: a flag in Chromium, none to turn on elsewhere (Bluefy on an iPhone).
+      why: bt?.state === 'PARTIAL' ? bt.detail : 'connects to one picked device (GATT); scanning is behind a browser flag (chrome://flags, Experimental Web Platform features)',
       ...withInstead(bt?.instead ?? 'dogd on this computer scans every advertiser'),
     });
   // THIS DEVICE knows the system: its words say why, and where it works.
-  else rows.push({ ...browser, state: 'NO', why: bt?.state === 'NO' ? bt.detail : scan.detail, ...withInstead(bt?.instead) });
+  else rows.push({ ...browser, state: 'NO', why: bt?.state === 'NO' ? bt.detail : scan.detail, ...withInstead(bt?.instead), ...(bt?.link ? { link: bt.link } : {}) });
 
   const dogd = { id: 'dogd' as const, name: 'DOGD', gives: 'every advertiser the computer’s adapter hears (Windows, macOS, Linux)' };
   const ds = of('DOGD', 'scan');

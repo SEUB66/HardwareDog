@@ -15,6 +15,59 @@ export const DOGD_INSTALL_LINE = "curl --proto '=https' --tlsv1.2 -fsSL https://
 /** macOS: fetched with curl, nothing for Gatekeeper to hold back (a browser download is not notarized). */
 export const DOGD_MAC_LINE = `curl -fsSL ${DOGD_RELEASES}/download/dogd-macos.tar.gz | tar xz && ./dogd-macos/dogd`;
 
+/** Bluefy (PNN Soft, free): a browser for iPhone and iPad with Web Bluetooth, which Safari's engine lacks. */
+export const BLUEFY = 'https://apps.apple.com/app/id1492822055';
+
+/** dogd for a phone on the same Wi-Fi: it serves this interface there and shows the code to scan. */
+export const DOGD_PHONE_CMD = 'dogd serve --listen-lan --source host';
+
+export interface DogdPhoneStart {
+  /** The system, as people write it. */
+  name: 'Windows' | 'macOS' | 'Linux';
+  /** What starts it, in a word, for a sentence that names every system. */
+  short: string;
+  /** What to do, in order. */
+  how: { en: string; fr: string };
+  /** The command, where one is typed. */
+  cmd?: string;
+  /** The download the launcher is in. */
+  url?: string;
+}
+
+/**
+ * How a computer starts dogd for a phone: the launcher to double-click in
+ * the Windows and macOS downloads (packaging/portable), the command on
+ * Linux. A dogd already running (a double-click) holds the port, and a
+ * second start only shows it again: it is stopped first. An unknown system
+ * (a phone asking, which cannot see the computer's): all three.
+ */
+export function dogdPhoneStart(os: string): DogdPhoneStart[] {
+  const windows: DogdPhoneStart = {
+    name: 'Windows',
+    short: 'dogd-phone.cmd',
+    how: {
+      en: 'Close dogd’s window if it is open. Extract dogd-windows.zip (Extract All), then double-click dogd-phone.cmd in it; if Windows protected your PC: More info, then Run anyway. Windows asks once whether dogd may use the network: allow it on private networks.',
+      fr: 'Fermez la fenêtre de dogd si elle est ouverte. Extrayez dogd-windows.zip (Extraire tout), puis double-cliquez sur dogd-phone.cmd dedans ; si « Windows a protégé votre ordinateur » : Informations complémentaires, puis Exécuter quand même. Windows demande une fois si dogd peut utiliser le réseau : autorisez-le sur les réseaux privés.',
+    },
+    url: `${DOGD_RELEASES}/download/dogd-windows.zip`,
+  };
+  const mac: DogdPhoneStart = {
+    name: 'macOS',
+    short: 'dogd-phone.command',
+    how: {
+      en: 'Stop dogd if it runs (Ctrl+C in its window). In the dogd-macos folder, double-click dogd-phone.command. macOS asks once whether dogd may accept incoming connections: allow it.',
+      fr: 'Arrêtez dogd s’il tourne (Ctrl+C dans sa fenêtre). Dans le dossier dogd-macos, double-cliquez sur dogd-phone.command. macOS demande une fois si dogd peut accepter des connexions entrantes : autorisez-le.',
+    },
+  };
+  const linux: DogdPhoneStart = {
+    name: 'Linux',
+    short: DOGD_PHONE_CMD,
+    how: { en: 'Stop dogd if it runs, then in a terminal:', fr: 'Arrêtez dogd s’il tourne, puis dans un terminal :' },
+    cmd: DOGD_PHONE_CMD,
+  };
+  return os === 'Windows' ? [windows] : os === 'macOS' ? [mac] : os === 'Linux' ? [linux] : [windows, mac, linux];
+}
+
 export interface DogdGet {
   /** The system, as the download button says it. */
   system: string;

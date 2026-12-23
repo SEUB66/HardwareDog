@@ -64,6 +64,14 @@ export function DeviceTable({ caps }: { caps: DeviceCapability[] }) {
                   <span class="dim">instead: {c.instead}</span>
                 </>
               )}
+              {c.link && (
+                <>
+                  {' '}
+                  <a href={c.link.url} target="_blank" rel="noopener noreferrer">
+                    {c.link.label}
+                  </a>
+                </>
+              )}
             </td>
           </tr>
         ))}

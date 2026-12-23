@@ -13,10 +13,10 @@
  */
 
 import { useEffect, useState } from 'preact/hooks';
+import { deviceInfo } from '../../core/device';
 import { DOGD_HERE, dogdPair, dogdPaired, forgetPairing, onThisMachine, type DogdPair } from '../../core/dogd';
+import { dogdPhoneStart } from '../../core/getdogd';
 import type { Lang } from '../../core/lab/rules';
-
-const START = 'dogd serve --listen-lan --source host';
 
 type T = Record<Lang, string>;
 
@@ -35,10 +35,35 @@ const TEXT = {
     fr: 'Votre téléphone peut aussi utiliser le dogd de cet ordinateur, sur le même Wi-Fi. Lancez dogd sur le réseau :',
   },
   codeWhere: {
-    en: 'Its terminal shows the code to scan (dogd phone shows it again). Or, in a browser on this computer, open 127.0.0.1:4782: the page dogd serves shows the code there.',
-    fr: 'Son terminal affiche le code à scanner (dogd phone le réaffiche). Ou, dans un navigateur de cet ordinateur, ouvrez 127.0.0.1:4782 : la page servie par dogd y affiche le code.',
+    en: 'Its window shows the code to scan; so does SETUP · PHONE in the interface dogd serves on this computer (127.0.0.1:4782).',
+    fr: 'Sa fenêtre affiche le code à scanner, tout comme SETUP · PHONE dans l’interface que dogd sert sur cet ordinateur (127.0.0.1:4782).',
   },
 } satisfies Record<string, T>;
+
+/** What starts dogd for a phone: on this computer's system, or (a phone, which cannot tell) on each. */
+function PhoneStart({ lang, os }: { lang: Lang; os: string }) {
+  const ways = dogdPhoneStart(os);
+  return (
+    <ul class="phone-start">
+      {ways.map((s) => (
+        <li key={s.name}>
+          {ways.length > 1 && <b>{s.name.toUpperCase()} · </b>}
+          {s.how[lang]}
+          {s.cmd && <code class="phone-cmd">{s.cmd}</code>}
+          {/* the download is for that computer: on a phone, which lists every system, no link */}
+          {s.url && ways.length === 1 && (
+            <>
+              {' '}
+              <a href={s.url} rel="noopener">
+                {lang === 'fr' ? 'Télécharger' : 'Download'} {s.url.split('/').pop()}
+              </a>
+            </>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 function Steps({ lang, phone }: { lang: Lang; phone: boolean }) {
   const fr = lang === 'fr';
@@ -46,7 +71,7 @@ function Steps({ lang, phone }: { lang: Lang; phone: boolean }) {
     <ol class="phone-steps">
       <li>
         {phone ? TEXT.steps[lang] : TEXT.fromComputer[lang]}
-        <code class="phone-cmd">{START}</code>
+        <PhoneStart lang={lang} os={phone ? '' : deviceInfo().os} />
       </li>
       <li>{phone ? TEXT.scan[lang] : TEXT.codeWhere[lang]}</li>
       {phone && <li class="dim">{TEXT.again[lang]}</li>}
@@ -69,7 +94,7 @@ function Codes({ lang }: { lang: Lang }) {
     return (
       <>
         <p class="note">{fr ? 'dogd n’écoute que cet ordinateur. Pour un téléphone, relancez-le sur le réseau :' : 'dogd listens on this computer only. For a phone, start it again on the network:'}</p>
-        <code class="phone-cmd">{START}</code>
+        <PhoneStart lang={lang} os={deviceInfo().os} />
       </>
     );
   const phones = pair.phones ?? [];

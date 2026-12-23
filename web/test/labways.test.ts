@@ -70,6 +70,20 @@ describe('how each Lab starts here', () => {
     expect(rows.find((w) => w.id === 'dogd')).toMatchObject({ state: 'PARTIAL', why: 'dogd partial here' });
   });
 
+  it('Bluetooth on an iPhone: the app to get (Safari), the device to pick (Bluefy), never a Chrome flag', () => {
+    const bluefy = 'https://apps.apple.com/app/id1492822055';
+    // Safari: no Web Bluetooth; THIS DEVICE names the app, and its link reaches the row
+    const safari = device({ bluetooth: 'NO', dogd: 'PARTIAL' }).map((c) => (c.id === 'bluetooth' ? { ...c, link: { label: 'BLUEFY · APP STORE', url: bluefy } } : c));
+    const s = bleWays(live('UNSUPPORTED', 'UNSUPPORTED', 'UNKNOWN'), safari).find((w) => w.id === 'browser')!;
+    expect(s).toMatchObject({ state: 'NO', link: { url: bluefy } });
+    // Bluefy: GATT without a scan, said in THIS DEVICE's words (no flag to turn on there)
+    const inBluefy = device({ bluetooth: 'PARTIAL', dogd: 'PARTIAL' }).map((c) => (c.id === 'bluetooth' ? { ...c, detail: 'GATT on one device picked in the browser’s list of nearby devices' } : c));
+    const b = bleWays(live('UNSUPPORTED', 'UNKNOWN', 'UNKNOWN'), inBluefy).find((w) => w.id === 'browser')!;
+    expect(b).toMatchObject({ state: 'PARTIAL', gattOnly: true, why: 'GATT on one device picked in the browser’s list of nearby devices' });
+    expect(b.why).not.toMatch(/chrome:\/\/flags/);
+    expect(b.link).toBeUndefined();
+  });
+
   it('Flipper: USB where Web Serial is, the demo everywhere', () => {
     expect(at(flipperWays(device({ serial: 'YES' })))).toEqual([
       ['usb', 'YES'],
